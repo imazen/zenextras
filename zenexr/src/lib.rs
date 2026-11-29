@@ -148,20 +148,19 @@ impl ExrDecoderConfig {
         let chunks = self.open(data, stop)?;
         let (width, height, channels, bytes) = self.layout(chunks.headers())?;
         let header = chunks.headers()[0].clone();
-        let primaries = header
-            .shared_attributes
-            .chromaticities
-            .map_or(Primaries::Unknown, |c| {
-                let xy = |v: exr::math::Vec2<f32>| (v.x(), v.y());
-                CustomPrimaries::new(xy(c.red), xy(c.green), xy(c.blue), xy(c.white))
-                    .map_or(Primaries::Unknown, Primaries::Custom)
-            });
+        let custom_primaries = header.shared_attributes.chromaticities.and_then(|c| {
+            let xy = |v: exr::math::Vec2<f32>| (v.x(), v.y());
+            CustomPrimaries::new(xy(c.red), xy(c.green), xy(c.blue), xy(c.white))
+        });
         let mut format = if channels == 4 {
             PixelFormat::RGBAF32_LINEAR.with_alpha(AlphaMode::Premultiplied)
         } else {
             PixelFormat::RGBF32_LINEAR
         };
-        format = format.with_primaries(primaries);
+        format = match custom_primaries {
+            Some(p) => format.with_custom_primaries(p),
+            None => format.with_primaries(Primaries::Unknown),
+        };
         if let Some(white) = header
             .own_attributes
             .white_luminance
