@@ -56,13 +56,13 @@ fn independent_openexr_half_piz_fixture() {
     let image = ExrDecoderConfig::new().decode(PIZ, &Unstoppable).unwrap();
     assert_eq!((image.pixels().width(), image.pixels().height()), (31, 33));
     assert!(matches!(
-        image.pixels().format().color,
+        image.pixels().format().color(),
         ColorSpace::Rgb {
             primaries: Primaries::Unknown,
             ..
         }
     ));
-    assert_eq!(image.pixels().format().color.alpha(), AlphaMode::None);
+    assert_eq!(image.pixels().format().color().alpha(), AlphaMode::None);
     assert_eq!(little_endian_pixels(&image), EXPECTED);
 }
 
@@ -79,7 +79,7 @@ fn lossless_scanlines_and_tiles_preserve_float_bits_and_associated_alpha() {
             let data = encoded(compression, blocks);
             let image = ExrDecoderConfig::new().decode(&data, &Unstoppable).unwrap();
             assert_eq!(
-                image.pixels().format().color.alpha(),
+                image.pixels().format().color().alpha(),
                 AlphaMode::Premultiplied
             );
             let expected: Vec<u8> = (0..35)
@@ -134,11 +134,11 @@ fn windows_chromaticities_and_luminance_metadata_are_retained() {
         (0.3127, 0.3290),
     )
     .unwrap();
-    assert!(matches!(decoded.pixels().format().color, ColorSpace::RgbCustom {
-        ref primaries, ..
+    assert!(matches!(decoded.pixels().format().color(), ColorSpace::RgbCustom {
+        primaries, ..
     } if **primaries == expected));
     assert_eq!(
-        decoded.pixels().format().color.white(),
+        decoded.pixels().format().color().white(),
         Some(DiffuseWhite::new_or_panic(203.0))
     );
     // No exposure scaling, primary conversion, unpremultiplication or canvas padding.
@@ -370,17 +370,17 @@ fn ap0_chromaticities_keep_the_aces_matrix_and_sample_bits() {
     );
     assert_eq!(out.header().own_attributes.white_luminance, Some(203.0));
     let ColorSpace::RgbCustom {
-        ref primaries,
+        primaries,
         transfer,
         white,
         ..
-    } = out.pixels().format().color
+    } = out.pixels().format().color()
     else {
         panic!("expected linear AP0 sample meaning")
     };
     let actual = **primaries;
-    assert_eq!(transfer, zenpixels::Transfer::Linear);
-    assert_eq!(white, Some(DiffuseWhite::new_or_panic(203.0)));
+    assert_eq!(*transfer, zenpixels::Transfer::Linear);
+    assert_eq!(*white, Some(DiffuseWhite::new_or_panic(203.0)));
     assert_eq!(actual, CustomPrimaries::ACES_AP0);
     let matrix = actual.rgb_to_xyz_f64().unwrap();
     // SMPTE ST 2065-1 AP0 to XYZ, with the ACES white point.

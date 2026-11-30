@@ -965,6 +965,18 @@ dependencies = [
 [[package]]
 name = "linear-srgb"
 version = "0.6.13"
+source = "git+https://github.com/imazen/linear-srgb?rev=2782cc6a2dbd4efaed95b6650f5f04a677be509e#2782cc6a2dbd4efaed95b6650f5f04a677be509e"
+dependencies = [
+ "archmage",
+ "bytemuck",
+ "magemath",
+ "magetypes",
+ "num-traits",
+]
+
+[[package]]
+name = "linear-srgb"
+version = "0.6.13"
 source = "git+https://github.com/imazen/linear-srgb?rev=ae83f19426737635fee3dd16f228681019f52585#ae83f19426737635fee3dd16f228681019f52585"
 dependencies = [
  "archmage",
@@ -1856,11 +1868,11 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "ultrahdr-core"
 version = "0.6.0"
-source = "git+https://github.com/imazen/ultrahdr?rev=67aba184d7bd672649b8e8536e1bfc9920796f6b#67aba184d7bd672649b8e8536e1bfc9920796f6b"
+source = "git+https://github.com/imazen/ultrahdr?rev=631855c61db6e84e8cb574644f8fe265e8632b25#631855c61db6e84e8cb574644f8fe265e8632b25"
 dependencies = [
  "bytemuck",
  "enough",
- "linear-srgb",
+ "linear-srgb 0.6.13 (git+https://github.com/imazen/linear-srgb?rev=ae83f19426737635fee3dd16f228681019f52585)",
  "num-traits",
  "thiserror 2.0.21",
  "whereat",
@@ -2363,7 +2375,7 @@ dependencies = [
 [[package]]
 name = "zencodec"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b#c52b17d196474bdb44821079d0487468e8b5979b"
+source = "git+https://github.com/imazen/zencodec?rev=969ddd62f4defd2e80685e3c3cab8794c318f3be#969ddd62f4defd2e80685e3c3cab8794c318f3be"
 dependencies = [
  "almost-enough",
  "bytemuck",
@@ -2378,7 +2390,7 @@ dependencies = [
 [[package]]
 name = "zencodec-io"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b#c52b17d196474bdb44821079d0487468e8b5979b"
+source = "git+https://github.com/imazen/zencodec?rev=969ddd62f4defd2e80685e3c3cab8794c318f3be#969ddd62f4defd2e80685e3c3cab8794c318f3be"
 dependencies = [
  "enough",
  "how-far",
@@ -2389,7 +2401,7 @@ dependencies = [
 [[package]]
 name = "zencodec-media"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b#c52b17d196474bdb44821079d0487468e8b5979b"
+source = "git+https://github.com/imazen/zencodec?rev=969ddd62f4defd2e80685e3c3cab8794c318f3be#969ddd62f4defd2e80685e3c3cab8794c318f3be"
 dependencies = [
  "enough",
  "zencodec",
@@ -2400,7 +2412,7 @@ dependencies = [
 [[package]]
 name = "zencodec-media-testkit"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b#c52b17d196474bdb44821079d0487468e8b5979b"
+source = "git+https://github.com/imazen/zencodec?rev=969ddd62f4defd2e80685e3c3cab8794c318f3be#969ddd62f4defd2e80685e3c3cab8794c318f3be"
 dependencies = [
  "enough",
  "zencodec",
@@ -2412,7 +2424,7 @@ dependencies = [
 [[package]]
 name = "zencodec-testkit"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b#c52b17d196474bdb44821079d0487468e8b5979b"
+source = "git+https://github.com/imazen/zencodec?rev=969ddd62f4defd2e80685e3c3cab8794c318f3be#969ddd62f4defd2e80685e3c3cab8794c318f3be"
 dependencies = [
  "enough",
  "how-far-along",
@@ -2474,7 +2486,7 @@ dependencies = [
  "garb",
  "how-far",
  "imgref",
- "linear-srgb",
+ "linear-srgb 0.6.13 (git+https://github.com/imazen/linear-srgb?rev=ae83f19426737635fee3dd16f228681019f52585)",
  "magetypes",
  "memchr",
  "rgb",
@@ -2492,7 +2504,7 @@ dependencies = [
 [[package]]
 name = "zenmeta"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b#c52b17d196474bdb44821079d0487468e8b5979b"
+source = "git+https://github.com/imazen/zencodec?rev=969ddd62f4defd2e80685e3c3cab8794c318f3be#969ddd62f4defd2e80685e3c3cab8794c318f3be"
 dependencies = [
  "zencodec",
  "zenpixels",
@@ -2518,7 +2530,7 @@ dependencies = [
 [[package]]
 name = "zenpixels"
 version = "0.5.0"
-source = "git+https://github.com/imazen/zenpixels?rev=07a9efb91a3e2d1a693db1b0d057377efcd35966#07a9efb91a3e2d1a693db1b0d057377efcd35966"
+source = "git+https://github.com/imazen/zenpixels?rev=2e5a1735f60dec2888ed07db29be936cdf9bf9db#2e5a1735f60dec2888ed07db29be936cdf9bf9db"
 dependencies = [
  "bytemuck",
  "imgref",
@@ -2529,14 +2541,14 @@ dependencies = [
 [[package]]
 name = "zenpixels-convert"
 version = "0.5.0"
-source = "git+https://github.com/imazen/zenpixels?rev=07a9efb91a3e2d1a693db1b0d057377efcd35966#07a9efb91a3e2d1a693db1b0d057377efcd35966"
+source = "git+https://github.com/imazen/zenpixels?rev=2e5a1735f60dec2888ed07db29be936cdf9bf9db#2e5a1735f60dec2888ed07db29be936cdf9bf9db"
 dependencies = [
  "archmage",
  "bytemuck",
  "enough",
  "garb",
  "libm",
- "linear-srgb",
+ "linear-srgb 0.6.13 (git+https://github.com/imazen/linear-srgb?rev=2782cc6a2dbd4efaed95b6650f5f04a677be509e)",
  "lz4_flex",
  "magemath",
  "magetypes",
@@ -2647,7 +2659,7 @@ dependencies = [
  "archmage",
  "imgref",
  "libm",
- "linear-srgb",
+ "linear-srgb 0.6.13 (git+https://github.com/imazen/linear-srgb?rev=ae83f19426737635fee3dd16f228681019f52585)",
  "magetypes",
  "safe_unaligned_simd",
 ]

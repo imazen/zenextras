@@ -67,8 +67,8 @@ fn roundtrip_rgb8_lzw() {
     let output = decode(&encoded, &TiffDecodeConfig::default(), &Unstoppable).unwrap();
     assert_eq!(output.info.width, 64);
     assert_eq!(output.info.height, 48);
-    assert_eq!(output.pixels.format().layout.order, ChannelOrder::Rgb);
-    assert_eq!(output.pixels.format().layout.sample, SampleType::U8);
+    assert_eq!(output.pixels.format().layout().order(), ChannelOrder::Rgb);
+    assert_eq!(output.pixels.format().layout().sample(), SampleType::U8);
 
     // Lossless — pixel data should match exactly
     let original = buf.as_view().to_contiguous_bytes().unwrap();
@@ -87,8 +87,8 @@ fn roundtrip_rgba8_deflate() {
     let output = decode(&encoded, &TiffDecodeConfig::default(), &Unstoppable).unwrap();
     assert_eq!(output.info.width, 32);
     assert_eq!(output.info.height, 32);
-    assert_eq!(output.pixels.format().layout.order, ChannelOrder::Rgba);
-    assert_eq!(output.pixels.format().layout.sample, SampleType::U8);
+    assert_eq!(output.pixels.format().layout().order(), ChannelOrder::Rgba);
+    assert_eq!(output.pixels.format().layout().sample(), SampleType::U8);
 
     let original = buf.as_view().to_contiguous_bytes().unwrap();
     let decoded = output.pixels.as_view().to_contiguous_bytes().unwrap();
@@ -106,8 +106,8 @@ fn roundtrip_gray8_uncompressed() {
     let output = decode(&encoded, &TiffDecodeConfig::default(), &Unstoppable).unwrap();
     assert_eq!(output.info.width, 16);
     assert_eq!(output.info.height, 16);
-    assert_eq!(output.pixels.format().layout.order, ChannelOrder::Gray);
-    assert_eq!(output.pixels.format().layout.sample, SampleType::U8);
+    assert_eq!(output.pixels.format().layout().order(), ChannelOrder::Gray);
+    assert_eq!(output.pixels.format().layout().sample(), SampleType::U8);
 
     let original = buf.as_view().to_contiguous_bytes().unwrap();
     let decoded = output.pixels.as_view().to_contiguous_bytes().unwrap();
@@ -125,8 +125,8 @@ fn roundtrip_rgb16_packbits() {
     let output = decode(&encoded, &TiffDecodeConfig::default(), &Unstoppable).unwrap();
     assert_eq!(output.info.width, 24);
     assert_eq!(output.info.height, 24);
-    assert_eq!(output.pixels.format().layout.order, ChannelOrder::Rgb);
-    assert_eq!(output.pixels.format().layout.sample, SampleType::U16);
+    assert_eq!(output.pixels.format().layout().order(), ChannelOrder::Rgb);
+    assert_eq!(output.pixels.format().layout().sample(), SampleType::U16);
 
     let original = buf.as_view().to_contiguous_bytes().unwrap();
     let decoded = output.pixels.as_view().to_contiguous_bytes().unwrap();
@@ -200,7 +200,8 @@ fn make_gradient_graya16(width: u32, height: u32) -> PixelBuf {
         PixelFormat::new(
             SampleLayout::new(SampleType::U16, ChannelOrder::GrayAlpha),
             ColorSpace::GRAY_SRGB.with_alpha(AlphaMode::Straight),
-        ),
+        )
+        .unwrap(),
     )
     .unwrap()
 }
@@ -221,7 +222,8 @@ fn make_gradient_grayaf32(width: u32, height: u32) -> PixelBuf {
         PixelFormat::new(
             SampleLayout::new(SampleType::F32, ChannelOrder::GrayAlpha),
             ColorSpace::GRAY_LINEAR.with_alpha(AlphaMode::Straight),
-        ),
+        )
+        .unwrap(),
     )
     .unwrap()
 }
@@ -245,8 +247,11 @@ fn roundtrip_graya8_stays_two_channel() {
     let output = decode(&encoded, &TiffDecodeConfig::default(), &Unstoppable).unwrap();
     assert_eq!(output.info.width, 40);
     assert_eq!(output.info.height, 24);
-    assert_eq!(output.pixels.format().layout.order, ChannelOrder::GrayAlpha);
-    assert_eq!(output.pixels.format().layout.sample, SampleType::U8);
+    assert_eq!(
+        output.pixels.format().layout().order(),
+        ChannelOrder::GrayAlpha
+    );
+    assert_eq!(output.pixels.format().layout().sample(), SampleType::U8);
 
     let original = buf.as_view().to_contiguous_bytes().unwrap();
     let decoded = output.pixels.as_view().to_contiguous_bytes().unwrap();
@@ -270,8 +275,11 @@ fn roundtrip_graya16_stays_two_channel() {
     assert_eq!(info.samples_per_pixel, Some(2));
 
     let output = decode(&encoded, &TiffDecodeConfig::default(), &Unstoppable).unwrap();
-    assert_eq!(output.pixels.format().layout.order, ChannelOrder::GrayAlpha);
-    assert_eq!(output.pixels.format().layout.sample, SampleType::U16);
+    assert_eq!(
+        output.pixels.format().layout().order(),
+        ChannelOrder::GrayAlpha
+    );
+    assert_eq!(output.pixels.format().layout().sample(), SampleType::U16);
 
     let original = buf.as_view().to_contiguous_bytes().unwrap();
     let decoded = output.pixels.as_view().to_contiguous_bytes().unwrap();
@@ -293,8 +301,11 @@ fn roundtrip_grayaf32_stays_two_channel() {
     assert_eq!(info.samples_per_pixel, Some(2));
 
     let output = decode(&encoded, &TiffDecodeConfig::default(), &Unstoppable).unwrap();
-    assert_eq!(output.pixels.format().layout.order, ChannelOrder::GrayAlpha);
-    assert_eq!(output.pixels.format().layout.sample, SampleType::F32);
+    assert_eq!(
+        output.pixels.format().layout().order(),
+        ChannelOrder::GrayAlpha
+    );
+    assert_eq!(output.pixels.format().layout().sample(), SampleType::F32);
 
     let original = buf.as_view().to_contiguous_bytes().unwrap();
     let decoded = output.pixels.as_view().to_contiguous_bytes().unwrap();

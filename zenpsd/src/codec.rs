@@ -39,7 +39,7 @@ static DECODE_DESCRIPTORS: &[PixelFormat] = &[
     PixelFormat::RGB16_SRGB,
     PixelFormat::RGBA16_SRGB,
     PixelFormat::GRAY16_SRGB,
-    zenpixels::PixelFormat::new(
+    zenpixels::PixelFormat::new_const(
         zenpixels::SampleLayout::new(
             zenpixels::SampleType::U16,
             zenpixels::ChannelOrder::GrayAlpha,
@@ -129,7 +129,7 @@ impl DecoderConfig for PsdDecoderConfig {
         compute: &zencodec::estimate::ComputeEnvironment,
     ) -> zencodec::estimate::ResourceEstimate {
         use zencodec::estimate::{ResourceEstimate, ThreadingInformation};
-        let bpp = image.pixel_format().layout.bytes_per_pixel() as u64;
+        let bpp = image.pixel_format().layout().bytes_per_pixel() as u64;
         let output = image.pixels().saturating_mul(bpp);
         // Planar channel buffer + interleaved output buffer.
         let typ = output.saturating_mul(2).saturating_add(64 << 10);
@@ -415,7 +415,7 @@ pub(crate) fn check_limits(
     if let Some(max_mem) = limits.max_memory_bytes {
         let bpp = header
             .output_descriptor(&info.metadata)
-            .layout
+            .layout()
             .bytes_per_pixel() as u64;
         let row_bytes = header.depth.scanline_bytes(width).unwrap_or(0) as u64;
         let plane_mem = row_bytes

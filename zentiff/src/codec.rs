@@ -108,7 +108,7 @@ static TIFF_ENCODE_DESCRIPTORS: &[PixelFormat] = &[
     PixelFormat::RGBAF32_LINEAR,
     PixelFormat::GRAYF32_LINEAR,
     PixelFormat::GRAYA8_SRGB,
-    zenpixels::PixelFormat::new(
+    zenpixels::PixelFormat::new_const(
         zenpixels::SampleLayout::new(
             zenpixels::SampleType::U16,
             zenpixels::ChannelOrder::GrayAlpha,
@@ -120,7 +120,7 @@ static TIFF_ENCODE_DESCRIPTORS: &[PixelFormat] = &[
             white: None,
         },
     ),
-    zenpixels::PixelFormat::new(
+    zenpixels::PixelFormat::new_const(
         zenpixels::SampleLayout::new(
             zenpixels::SampleType::F32,
             zenpixels::ChannelOrder::GrayAlpha,
@@ -394,7 +394,7 @@ impl TiffCodecEncoder {
                 })));
             }
             if let Some(max_mem) = limits.max_memory_bytes {
-                let bpp = pixels.format().layout.bytes_per_pixel() as u64;
+                let bpp = pixels.format().layout().bytes_per_pixel() as u64;
                 let estimated = pixel_count * bpp;
                 if estimated > max_mem {
                     return Err(at!(TiffError::from(zencodec::LimitExceeded::Memory {
@@ -459,7 +459,7 @@ fn lower_metadata(
 ) -> crate::Result<crate::encode::TiffEncodeMeta> {
     let empty = Metadata::none();
     let meta = meta.unwrap_or(&empty);
-    let mut src = SourceColor::default().with_channel_count(spec.layout.channels() as u8);
+    let mut src = SourceColor::default().with_channel_count(spec.layout().channels() as u8);
     if let Some(c) = meta.cicp {
         src = src.with_cicp(c).with_color_authority(ColorAuthority::Cicp);
     }
@@ -475,13 +475,13 @@ fn lower_metadata(
             && c.matrix_coefficients == 0
             && c.full_range
             && matches!(
-                &spec.color,
+                spec.color(),
                 zenpixels::ColorSpace::Gray { transfer, range: zenpixels::SignalRange::Full, .. }
                     if transfer.to_cicp() == Some(c.transfer_characteristics)
             )
     });
 
-    let source_icc = match &spec.color {
+    let source_icc = match spec.color() {
         zenpixels::ColorSpace::Icc { profile, .. } => Some(profile),
         _ => meta.icc_profile.as_ref(),
     };
@@ -494,7 +494,7 @@ fn lower_metadata(
         } else if source_icc.is_none()
             && meta.cicp.is_none()
             && matches!(
-                &spec.color,
+                spec.color(),
                 zenpixels::ColorSpace::Rgb {
                     transfer: zenpixels::Transfer::Unknown,
                     ..
@@ -511,7 +511,7 @@ fn lower_metadata(
                     .with_icc_profile(profile.clone())
                     .with_color_authority(ColorAuthority::Icc);
             }
-            let plan = resolve_color_emit(&src, &spec.color, &TIFF_ENCODE_CAPS, color_policy)
+            let plan = resolve_color_emit(&src, spec.color(), &TIFF_ENCODE_CAPS, color_policy)
                 .map_err(|error| at!(TiffError::Encode(alloc::format!("{error}"))))?;
             match plan.icc {
                 IccDisposition::KeepSource => source_icc.map(|profile| profile.to_vec()),
@@ -661,7 +661,7 @@ impl zencodec::decode::DecoderConfig for TiffDecoderCodecConfig {
         compute: &zencodec::estimate::ComputeEnvironment,
     ) -> zencodec::estimate::ResourceEstimate {
         use zencodec::estimate::{ResourceEstimate, ThreadingInformation};
-        let bpp = image.pixel_format().layout.bytes_per_pixel() as u64;
+        let bpp = image.pixel_format().layout().bytes_per_pixel() as u64;
         // Final output buffer: W * H * bytes-per-output-pixel.
         let output = image.pixels().saturating_mul(bpp);
         // Measured (heaptrack, benchmarks/tiff_decode_mem_2026-06-23): ~350 KiB
@@ -841,7 +841,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for TiffDecodeJob {
         let tiff_info = crate::probe(data).map_err(CodecError::of)?;
         let native_format =
             crate::decode::descriptor_for_info(&tiff_info).map_err(CodecError::of)?;
-        let has_alpha = native_format.layout.order.has_alpha_slot();
+        let has_alpha = native_format.layout().order().has_alpha_slot();
         // Report the post-orientation output geometry + the transform the
         // decoder will apply. `Preserve` applies nothing (output = stored dims,
         // `Identity` recorded); a bake hint outputs the resolved orientation's
@@ -1005,7 +1005,7 @@ impl zencodec::decode::Decode for TiffCodecDecoder<'_> {
 /// Convert a [`TiffInfo`] into a [`zencodec::ImageInfo`].
 fn tiff_info_to_image_info(tiff: &TiffInfo) -> ImageInfo {
     let has_alpha = crate::decode::descriptor_for_info(tiff)
-        .is_ok_and(|spec| spec.layout.order.has_alpha_slot());
+        .is_ok_and(|spec| spec.layout().order().has_alpha_slot());
 
     let orientation = tiff
         .orientation

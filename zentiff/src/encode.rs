@@ -366,9 +366,9 @@ fn effective_predictor(
     desc: &PixelFormat,
     requested: tiff::encoder::Predictor,
 ) -> tiff::encoder::Predictor {
-    if desc.layout.order == ChannelOrder::GrayAlpha {
+    if desc.layout().order() == ChannelOrder::GrayAlpha {
         tiff::encoder::Predictor::None
-    } else if desc.layout.sample == SampleType::F32
+    } else if desc.layout().sample() == SampleType::F32
         && requested == tiff::encoder::Predictor::Horizontal
     {
         tiff::encoder::Predictor::FloatingPoint
@@ -393,7 +393,7 @@ pub fn encode(
     cancel.check().map_err(|e| at!(TiffError::from(e)))?;
 
     let desc = pixels.format();
-    if !desc.layout.packing.is_full() {
+    if !desc.layout().packing().is_full() {
         return Err(at!(TiffError::InvalidInput(
             "TIFF encoding requires full-width samples".into()
         )));
@@ -445,7 +445,7 @@ pub(crate) fn encode_with_meta(
     cancel.check().map_err(|e| at!(TiffError::from(e)))?;
 
     let desc = pixels.format();
-    if !desc.layout.packing.is_full() {
+    if !desc.layout().packing().is_full() {
         return Err(at!(TiffError::InvalidInput(
             "TIFF encoding requires full-width samples".into()
         )));
@@ -539,8 +539,8 @@ fn write_image<W: std::io::Write + std::io::Seek, K: tiff::encoder::TiffKind>(
 ) -> Result<()> {
     use tiff::encoder::colortype;
 
-    let layout = desc.layout.order;
-    let ct = desc.layout.sample;
+    let layout = desc.layout().order();
+    let ct = desc.layout().sample();
 
     match (layout, ct) {
         // Gray
@@ -702,8 +702,8 @@ fn write_image_with_meta<W: std::io::Write + std::io::Seek, K: tiff::encoder::Ti
         ifd0_entries: &decomposed.ifd0,
     };
 
-    let layout = desc.layout.order;
-    let ct = desc.layout.sample;
+    let layout = desc.layout().order();
+    let ct = desc.layout().sample();
 
     // 2. Match the pixel format to a tiff colortype, expanding GrayAlpha to RGBA
     //    (the tiff encoder has no GrayAlpha colortype) exactly like `write_image`.

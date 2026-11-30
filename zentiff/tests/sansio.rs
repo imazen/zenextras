@@ -8,7 +8,7 @@ use zenpixels::{PixelFormat, PixelView};
 use zentiff::codec::{TiffDecoderCodecConfig as D, TiffEncoderCodecConfig as E};
 
 fn encoded(desc: PixelFormat, width: u32, height: u32) -> Vec<u8> {
-    let bpp = desc.layout.bytes_per_pixel();
+    let bpp = desc.layout().bytes_per_pixel();
     let stride = width as usize * bpp;
     let bytes: Vec<u8> = (0..stride * height as usize)
         .map(|i| (i * 7 + i / stride * 13) as u8)

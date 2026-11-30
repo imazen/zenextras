@@ -266,7 +266,7 @@ impl PsdHeader {
                 PixelFormat::GRAY16_SRGB
             }
             (ColorMode::Grayscale | ColorMode::Duotone, BitDepth::Sixteen, true) => {
-                PixelFormat::new(
+                PixelFormat::new_const(
                     SampleLayout::new(SampleType::U16, ChannelOrder::GrayAlpha),
                     ColorSpace::GRAY_SRGB.with_alpha(AlphaMode::Straight),
                 )
@@ -290,13 +290,11 @@ impl PsdHeader {
         if self.color_mode == ColorMode::Rgb
             && let Some(profile) = metadata.icc_profile.as_deref()
             && is_rgb_icc(profile)
+            && let Ok(color) =
+                ColorSpace::from_icc(Arc::from(profile), spec.color().alpha(), Default::default())
+            && let Ok(checked) = PixelFormat::new(spec.layout(), color)
         {
-            spec.color = ColorSpace::Icc {
-                profile: Arc::from(profile),
-                color_channels: 3,
-                alpha: spec.color.alpha(),
-                intent: Default::default(),
-            };
+            spec = checked;
         }
         spec
     }
@@ -1074,7 +1072,7 @@ fn interleave_planes(
         .ok_or_else(|| at!(PsdError::Malformed("pixel count overflow")))?;
     let descriptor = header.output_descriptor(metadata);
     let out_bytes = num_pixels
-        .checked_mul(descriptor.layout.bytes_per_pixel())
+        .checked_mul(descriptor.layout().bytes_per_pixel())
         .ok_or_else(|| at!(PsdError::Malformed("output buffer size overflow")))?;
     let has_alpha = header.has_alpha(metadata);
 
@@ -1414,7 +1412,7 @@ fn interleave_planes(
         .icc_profile
         .as_deref()
         .map_or_else(ColorOrigin::assumed, |icc| {
-            let profile = match &descriptor.color {
+            let profile = match &descriptor.color() {
                 ColorSpace::Icc { profile, .. } => profile.clone(),
                 _ => Arc::from(icc),
             };

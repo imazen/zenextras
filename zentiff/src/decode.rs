@@ -986,7 +986,7 @@ pub fn decode(
     let pixels = convert_to_pixel_buffer(&info, result, color_map.as_deref(), config.alloc_pref)?;
 
     let pixels = if let Some(icc) = &info.icc_profile {
-        let source = match &pixels.format().color {
+        let source = match &pixels.format().color() {
             ColorSpace::Icc { profile, .. } => profile.clone(),
             _ => Arc::from(icc.as_slice()),
         };
@@ -1191,7 +1191,7 @@ pub(crate) const fn pixel_spec(order: ChannelOrder, sample: SampleType) -> Pixel
             white: None,
         }
     };
-    PixelFormat::new(SampleLayout::new(sample, order), color)
+    PixelFormat::new_const(SampleLayout::new(sample, order), color)
 }
 
 pub(crate) fn descriptor_for(ct: tiff::ColorType, is_float: bool) -> PixelFormat {
@@ -1218,18 +1218,23 @@ pub(crate) fn descriptor_for(ct: tiff::ColorType, is_float: bool) -> PixelFormat
 
 pub(crate) fn descriptor_for_info(info: &TiffInfo) -> Result<PixelFormat> {
     let mut spec = descriptor_for(info.color_type, info.is_float);
+    let invalid_format = |error: whereat::At<zenpixels::ColorError>| {
+        at!(TiffError::Buffer(zenpixels::BufferError::InvalidFormat(
+            *error.error()
+        )))
+    };
     spec = match info.extra_samples.as_slice() {
         [] => spec,
         // image-tiff discards an unspecified extra on RGB. The decoded
         // raster is RGB, even though each stored pixel occupies four samples.
         [0] if info.photometric == Some(2) && info.samples_per_pixel == Some(4) => spec,
-        [1 | 2] if spec.layout.order.has_alpha_slot() => {
-            spec.with_alpha(if info.extra_samples[0] == 1 {
+        [1 | 2] if spec.layout().order().has_alpha_slot() => spec
+            .with_alpha(if info.extra_samples[0] == 1 {
                 AlphaMode::Premultiplied
             } else {
                 AlphaMode::Straight
             })
-        }
+            .map_err(invalid_format)?,
         _ => {
             return Err(at!(TiffError::UnsupportedFeature(
                 "TIFF ExtraSamples layout is unsupported".into()
@@ -1239,26 +1244,27 @@ pub(crate) fn descriptor_for_info(info: &TiffInfo) -> Result<PixelFormat> {
     if let Some(icc) = &info.icc_profile
         && let Some(class) = icc_color_space(icc)
     {
-        let color_channels = match class {
-            IccColorSpace::Gray if spec.layout.order.is_gray_family() => 1,
-            IccColorSpace::Rgb
-                if spec.layout.order.is_rgb_family()
+        let layout = spec.layout();
+        let compatible = match class {
+            IccColorSpace::Gray => layout.order().is_gray_family(),
+            IccColorSpace::Rgb => {
+                layout.order().is_rgb_family()
                     && !matches!(
                         info.color_type,
                         tiff::ColorType::CMYK(_) | tiff::ColorType::CMYKA(_)
-                    ) =>
-            {
-                3
+                    )
             }
-            _ => return Ok(spec),
+            _ => false,
         };
-        let alpha = spec.color.alpha();
-        spec.color = ColorSpace::Icc {
-            profile: Arc::from(icc.as_slice()),
-            color_channels,
-            alpha,
-            intent: RenderingIntent::RelativeColorimetric,
-        };
+        if compatible {
+            let color = ColorSpace::from_icc(
+                Arc::from(icc.as_slice()),
+                spec.color().alpha(),
+                RenderingIntent::RelativeColorimetric,
+            )
+            .map_err(invalid_format)?;
+            spec = PixelFormat::new(layout, color).map_err(invalid_format)?;
+        }
     }
     Ok(spec)
 }
@@ -1503,8 +1509,8 @@ fn result_to_buffer(
 ) -> Result<PixelBuf> {
     use tiff::decoder::DecodingResult as DR;
 
-    let target_ct = descriptor.layout.sample;
-    let target_channels = descriptor.layout.channels();
+    let target_ct = descriptor.layout().sample();
+    let target_channels = descriptor.layout().channels();
     let bit_depth = color_type.bit_depth();
     let src_channels = color_type.num_samples();
 
@@ -2064,28 +2070,28 @@ mod tests {
     #[test]
     fn descriptor_for_gray8() {
         let d = descriptor_for(tiff::ColorType::Gray(8), false);
-        assert_eq!(d.layout.sample, SampleType::U8);
-        assert_eq!(d.layout.order, ChannelOrder::Gray);
+        assert_eq!(d.layout().sample(), SampleType::U8);
+        assert_eq!(d.layout().order(), ChannelOrder::Gray);
     }
 
     #[test]
     fn descriptor_for_rgb16() {
         let d = descriptor_for(tiff::ColorType::RGB(16), false);
-        assert_eq!(d.layout.sample, SampleType::U16);
-        assert_eq!(d.layout.order, ChannelOrder::Rgb);
+        assert_eq!(d.layout().sample(), SampleType::U16);
+        assert_eq!(d.layout().order(), ChannelOrder::Rgb);
     }
 
     #[test]
     fn descriptor_for_rgba_float() {
         let d = descriptor_for(tiff::ColorType::RGBA(32), true);
-        assert_eq!(d.layout.sample, SampleType::F32);
-        assert_eq!(d.layout.order, ChannelOrder::Rgba);
+        assert_eq!(d.layout().sample(), SampleType::F32);
+        assert_eq!(d.layout().order(), ChannelOrder::Rgba);
     }
 
     #[test]
     fn descriptor_for_cmyk() {
         let d = descriptor_for(tiff::ColorType::CMYK(8), false);
-        assert_eq!(d.layout.order, ChannelOrder::Rgba);
+        assert_eq!(d.layout().order(), ChannelOrder::Rgba);
     }
 
     #[test]
@@ -2103,8 +2109,8 @@ mod tests {
             },
             false,
         );
-        assert_eq!(d.layout.order, ChannelOrder::GrayAlpha);
-        assert_eq!(d.layout.sample, SampleType::U8);
+        assert_eq!(d.layout().order(), ChannelOrder::GrayAlpha);
+        assert_eq!(d.layout().sample(), SampleType::U8);
     }
 
     /// Untrusted dims against a short packed buffer must error, not panic

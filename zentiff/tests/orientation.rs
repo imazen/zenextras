@@ -75,7 +75,7 @@ fn fixture_with_orientation(orientation: u16) -> Vec<u8> {
 fn px(out: &zencodec::decode::DecodeOutput, x: u32, y: u32) -> [u8; 3] {
     let ps = out.pixels();
     assert_eq!(
-        ps.format().layout.bytes_per_pixel(),
+        ps.format().layout().bytes_per_pixel(),
         3,
         "fixture is 8-bit RGB (3 bytes/pixel)"
     );

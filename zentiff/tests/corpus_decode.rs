@@ -49,8 +49,8 @@ fn try_all_files_in(dir: &std::path::Path, results: &mut Vec<(String, Result<Str
                     "{}x{} {:?}/{:?} ch={} bd={}",
                     output.info.width,
                     output.info.height,
-                    desc.layout.order,
-                    desc.layout.sample,
+                    desc.layout().order(),
+                    desc.layout().sample(),
                     output.info.channels,
                     output.info.bit_depth,
                 );
@@ -116,9 +116,9 @@ fn diagnose_buffer_failures(dir: &std::path::Path) {
                 | tiff::decoder::DecodingResult::F64(_)
         );
         let descriptor = descriptor_for_diag(ct, is_float);
-        let stride = w as usize * descriptor.layout.bytes_per_pixel();
+        let stride = w as usize * descriptor.layout().bytes_per_pixel();
         let expected = stride * h as usize;
-        let align = descriptor.layout.min_alignment();
+        let align = descriptor.layout().min_alignment();
 
         // Simulate align_offset with a hypothetical vec
         let test_vec: Vec<u8> = vec![0u8; decoded_bytes];
@@ -142,7 +142,7 @@ fn diagnose_buffer_failures(dir: &std::path::Path) {
                 ct,
                 variant,
                 samples,
-                w as usize * h as usize * descriptor.layout.bytes_per_pixel()
+                w as usize * h as usize * descriptor.layout().bytes_per_pixel()
             );
         }
     }
@@ -214,19 +214,23 @@ fn descriptor_for_diag(ct: tiff::ColorType, is_float: bool) -> PixelFormat {
             9..=16 if is_float => PixelFormat::new(
                 SampleLayout::new(SampleType::F32, ChannelOrder::GrayAlpha),
                 ColorSpace::GRAY_LINEAR.with_alpha(AlphaMode::Straight),
-            ),
+            )
+            .unwrap(),
             9..=16 => PixelFormat::new(
                 SampleLayout::new(SampleType::U16, ChannelOrder::GrayAlpha),
                 ColorSpace::GRAY_SRGB.with_alpha(AlphaMode::Straight),
-            ),
+            )
+            .unwrap(),
             _ if is_float => PixelFormat::new(
                 SampleLayout::new(SampleType::F32, ChannelOrder::GrayAlpha),
                 ColorSpace::GRAY_LINEAR.with_alpha(AlphaMode::Straight),
-            ),
+            )
+            .unwrap(),
             _ => PixelFormat::new(
                 SampleLayout::new(SampleType::U16, ChannelOrder::GrayAlpha),
                 ColorSpace::GRAY_SRGB.with_alpha(AlphaMode::Straight),
-            ),
+            )
+            .unwrap(),
         },
         tiff::ColorType::RGB(d) | tiff::ColorType::YCbCr(d) | tiff::ColorType::Lab(d) => match d {
             1..=8 => PixelFormat::RGB8_SRGB,

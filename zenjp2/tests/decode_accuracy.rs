@@ -185,7 +185,7 @@ fn palette_12bit_defaults_to_the_full_u16_grid() {
     let (file, codes) = palette_12bit_jp2();
     let job = Jp2DecoderConfig::new().job();
     let info = job.output_info(&file).unwrap();
-    assert_eq!(info.native_format.layout.sample, SampleType::U16);
+    assert_eq!(info.native_format.layout().sample(), SampleType::U16);
     let out = decode(&file, &[]);
     assert_eq!((out.width(), out.height()), (2, 2));
     let raster = out.pixels();
@@ -224,7 +224,7 @@ fn direct_12bit_components_preserve_adjacent_codes() {
     let out = decode(rgb12::RGB12, &[]);
     assert_eq!((out.width(), out.height()), (2, 2));
     let raster = out.pixels();
-    assert_eq!(raster.format().layout.sample, SampleType::U16);
+    assert_eq!(raster.format().layout().sample(), SampleType::U16);
     assert_eq!(
         raster.as_contiguous_bytes().unwrap(),
         RGB12_CODES
@@ -249,10 +249,10 @@ fn non_srgb_icc_is_active_on_unchanged_rgb_codes() {
 
     let out = decode(&file, &[]);
     let raster = out.pixels();
-    assert!(matches!(&raster.format().color,
+    assert!(matches!(&raster.format().color(),
         ColorSpace::Icc { profile: active, color_channels: 3, alpha: zenpixels::AlphaMode::None, .. }
         if active.as_ref() == profile));
-    assert_eq!(raster.origin().unwrap().icc.as_deref(), Some(profile));
+    assert_eq!(raster.origin().unwrap().icc().map(AsRef::as_ref), Some(profile));
     assert_eq!(
         out.info().source_color.icc_profile.as_deref(),
         Some(profile)

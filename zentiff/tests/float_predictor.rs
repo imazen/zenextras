@@ -42,7 +42,8 @@ fn default_float_prediction_preserves_samples_and_stride() {
             PixelFormat::new(
                 SampleLayout::new(SampleType::F32, ChannelOrder::GrayAlpha),
                 ColorSpace::GRAY_LINEAR.with_alpha(AlphaMode::Straight),
-            ),
+            )
+            .unwrap(),
             2,
         ),
         ("rgb", PixelFormat::RGBF32_LINEAR, 3),

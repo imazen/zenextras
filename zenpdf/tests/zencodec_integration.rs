@@ -149,7 +149,7 @@ fn push_decoder() {
     impl DecodeRowSink for CollectSink {
         fn begin(&mut self, width: u32, height: u32, format: PixelFormat) -> Result<(), SinkError> {
             assert_eq!((width, height), (6, 4));
-            assert_eq!(format.color.alpha(), AlphaMode::Straight);
+            assert_eq!(format.color().alpha(), AlphaMode::Straight);
             self.format = Some(format);
             self.stride = width as usize * 4 + 7;
             self.data.resize(self.stride * height as usize, 0xA5);

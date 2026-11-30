@@ -269,7 +269,7 @@ fn an_unstopped_pulse_changes_nothing() {
     let native = zentiff::decode(&tiff, &TiffDecodeConfig::default(), &Unstoppable).unwrap();
     let expected = image(native.pixels.as_view());
     assert!(matches!(
-        expected.2.color,
+        expected.2.color(),
         zenpixels::ColorSpace::Rgb {
             transfer: zenpixels::Transfer::Unknown,
             ..
@@ -279,8 +279,8 @@ fn an_unstopped_pulse_changes_nothing() {
     // the samples come back exactly.
     let (w, h, _, bytes) = image(pixels.as_view());
     assert_eq!(
-        (expected.0, expected.1, expected.2.layout, &expected.3),
-        (w, h, PixelFormat::RGB8_SRGB.layout, &bytes),
+        (expected.0, expected.1, expected.2.layout(), &expected.3),
+        (w, h, PixelFormat::RGB8_SRGB.layout(), &bytes),
         "lossless round trip"
     );
     for arm in ARMS {

@@ -236,11 +236,11 @@ fn roundtrip_graya8_via_traits_stays_two_channel() {
     assert!(decoded.has_alpha());
     let desc = decoded.pixels().format().clone();
     assert_eq!(
-        desc.layout.order,
+        desc.layout().order(),
         zenpixels::ChannelOrder::GrayAlpha,
         "GrayAlpha must round-trip as 2-channel, not RGBA"
     );
-    assert_eq!(desc.layout.sample, zenpixels::SampleType::U8);
+    assert_eq!(desc.layout().sample(), zenpixels::SampleType::U8);
     assert_eq!(
         decoded.pixels().to_contiguous_bytes().unwrap().as_ref(),
         original.as_view().as_contiguous_bytes().unwrap(),
@@ -296,8 +296,8 @@ fn roundtrip_graya8_with_metadata_stays_two_channel() {
         .unwrap();
 
     let desc = decoded.pixels().format().clone();
-    assert_eq!(desc.layout.order, zenpixels::ChannelOrder::GrayAlpha);
-    assert_eq!(desc.layout.sample, zenpixels::SampleType::U8);
+    assert_eq!(desc.layout().order(), zenpixels::ChannelOrder::GrayAlpha);
+    assert_eq!(desc.layout().sample(), zenpixels::SampleType::U8);
     assert_eq!(
         decoded.pixels().to_contiguous_bytes().unwrap().as_ref(),
         original.as_view().as_contiguous_bytes().unwrap()
@@ -770,7 +770,7 @@ fn checked_preserve_exact_retains_supported_fields() {
         pixels.to_vec(),
         2,
         1,
-        PixelFormat::new(SampleLayout::RGB8, color),
+        PixelFormat::new(SampleLayout::RGB8, color).unwrap(),
     )
     .unwrap();
     let meta = Metadata::none()
@@ -898,7 +898,7 @@ fn display_p3_synthesis_matches_d50_matrix_and_srgb_curve() {
         vec![231u8, 66, 12, 17, 154, 199],
         2,
         1,
-        PixelFormat::RGB8_SRGB.with_primaries(Primaries::DisplayP3),
+        PixelFormat::RGB8_DISPLAY_P3,
     )
     .unwrap();
     let file = encode_via_trait(&buf);
@@ -957,7 +957,9 @@ fn rgb_pq_keeps_its_transfer_and_native_samples() {
 
     let spec = PixelFormat::RGB8_SRGB
         .with_primaries(Primaries::Bt2020)
-        .with_transfer(Transfer::Pq);
+        .unwrap()
+        .with_transfer(Transfer::Pq)
+        .unwrap();
     let samples = [231u8, 66, 12, 17, 154, 199];
     let buf = PixelBuf::from_typed(samples.to_vec(), 2, 1, spec).unwrap();
     let file = encode_via_trait(&buf);
@@ -989,7 +991,7 @@ fn gray_pq_and_p3_emit_gray_icc_without_changing_u16_samples() {
             samples.to_vec(),
             2,
             2,
-            PixelFormat::GRAY16_SRGB.with_transfer(transfer),
+            PixelFormat::GRAY16_SRGB.with_transfer(transfer).unwrap(),
         )
         .unwrap();
         let encoded = TiffEncoderCodecConfig::new()

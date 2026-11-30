@@ -61,7 +61,7 @@ static DECODE_DESCRIPTORS: &[PixelFormat] = &[
     PixelFormat::RGB16_SRGB,
     PixelFormat::RGBA16_SRGB,
     PixelFormat::GRAY16_SRGB,
-    PixelFormat::new(
+    PixelFormat::new_const(
         SampleLayout::new(SampleType::U16, ChannelOrder::GrayAlpha),
         ColorSpace::Gray {
             transfer: Transfer::Srgb,
@@ -164,7 +164,7 @@ impl DecoderConfig for Jp2DecoderConfig {
         compute: &zencodec::estimate::ComputeEnvironment,
     ) -> zencodec::estimate::ResourceEstimate {
         use zencodec::estimate::{ResourceEstimate, ThreadingInformation};
-        let bpp = image.pixel_format().layout.bytes_per_pixel() as u64;
+        let bpp = image.pixel_format().layout().bytes_per_pixel() as u64;
         // Full output pixel plane: W * H * bytes-per-output-pixel.
         let output = image.pixels().saturating_mul(bpp);
         // Wavelet/tile working set: hayro reconstructs tile-by-tile, holding
@@ -271,7 +271,7 @@ impl<'a> DecodeJob<'a> for Jp2DecodeJob {
         let image = hayro_jpeg2000::Image::new(data, &self.settings).map_err(Jp2Error::Decode)?;
         let info = image_to_info(&image);
         let bits = output_precision(data, image.original_bit_depth());
-        let spec = pixel_spec(&image, &info, bits, &[]);
+        let spec = pixel_spec(&image, &info, bits, &[])?;
         Ok(OutputInfo::full_decode(image.width(), image.height(), spec))
     }
 
@@ -319,7 +319,7 @@ impl<'a> DecodeJob<'a> for Jp2DecodeJob {
             limits: self.limits,
             policy: self.policy,
             alloc_pref,
-            preferred: preferred.iter().map(|spec| spec.layout).collect(),
+            preferred: preferred.iter().map(|spec| spec.layout()).collect(),
             pulse: self.pulse,
         })
     }
@@ -383,7 +383,7 @@ impl Decode for Jp2Decoder<'_> {
 
         let mut info = image_to_info(&image);
         let header_bits = output_precision(&self.data, image.original_bit_depth());
-        let descriptor = pixel_spec(&image, &info, header_bits, &self.preferred);
+        let descriptor = pixel_spec(&image, &info, header_bits, &self.preferred)?;
         check_limits(&image, self.limits.as_ref(), &descriptor)?;
         check_pulse(&self.pulse)?;
 
@@ -399,7 +399,7 @@ impl Decode for Jp2Decoder<'_> {
                     "decoded JPEG 2000 has no components",
                 ))
             })?;
-        let descriptor = pixel_spec(&image, &info, bits, &self.preferred);
+        let descriptor = pixel_spec(&image, &info, bits, &self.preferred)?;
         check_limits(&image, self.limits.as_ref(), &descriptor)?;
         let pixel_buffer = interleave(
             &decoded,
@@ -530,7 +530,7 @@ fn pixel_spec(
     info: &ImageInfo,
     bits: u8,
     preferred: &[SampleLayout],
-) -> PixelFormat {
+) -> CodecResult<PixelFormat> {
     use hayro_jpeg2000::ColorSpace as SourceSpace;
     let source = image.color_space();
     let channels = source.num_channels();
@@ -549,8 +549,8 @@ fn pixel_spec(
     let sample = preferred
         .iter()
         .find_map(|layout| {
-            (layout.order == order && matches!(layout.sample, SampleType::U8 | SampleType::U16))
-                .then_some(layout.sample)
+            (layout.order() == order && matches!(layout.sample(), SampleType::U8 | SampleType::U16))
+                .then_some(layout.sample())
         })
         .unwrap_or(if bits > 8 {
             SampleType::U16
@@ -608,6 +608,7 @@ fn pixel_spec(
         },
     };
     PixelFormat::new(SampleLayout::new(sample, order), color)
+        .map_err(|err| Jp2Error::PixelBuffer(alloc::format!("{err}")).into())
 }
 
 fn interleave(
@@ -619,8 +620,8 @@ fn interleave(
 ) -> CodecResult<PixelBuf> {
     let components = decoded.components();
     let sample_count = components[0].samples().len();
-    let channels = spec.layout.channels();
-    let expand_gray = components.len() == 2 && spec.layout.order == ChannelOrder::Rgba;
+    let channels = spec.layout().channels();
+    let expand_gray = components.len() == 2 && spec.layout().order() == ChannelOrder::Rgba;
     if components.iter().any(|c| c.samples().len() != sample_count)
         || (!expand_gray && channels != components.len())
     {
@@ -636,7 +637,7 @@ fn interleave(
     };
     let indices = (0..channels).map(|c| order.get(c).copied().unwrap_or(c));
 
-    let result = if spec.layout.sample == SampleType::U8
+    let result = if spec.layout().sample() == SampleType::U8
         && !expand_gray
         && components.iter().all(|c| c.bit_depth() < 32)
     {
@@ -656,7 +657,7 @@ fn interleave(
                 move |c| f64::from(components[c].samples()[i]) * scale[c]
             })
         });
-        if spec.layout.sample == SampleType::U16 {
+        if spec.layout().sample() == SampleType::U16 {
             let mut raw = vec_with_capacity(alloc_pref, true, count).map_err(CodecError::of)?;
             raw.extend(samples.map(|s| (s * 65535.0).round() as u16));
             PixelBuf::from_typed(raw, width, height, spec)
@@ -722,7 +723,7 @@ fn check_limits(
     }
     if let Some(max_mem) = limits.max_memory_bytes {
         // Preserve the existing four-byte minimum and account for wider output.
-        let bytes_per_pixel = descriptor.layout.bytes_per_pixel().max(4) as u64;
+        let bytes_per_pixel = descriptor.layout().bytes_per_pixel().max(4) as u64;
         let estimated_memory = pixels.saturating_mul(bytes_per_pixel);
         if estimated_memory > max_mem {
             return Err(Jp2Error::Limit(zencodec::LimitExceeded::Memory {
