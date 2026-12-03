@@ -19,7 +19,7 @@ name = "zensvg"
 
 [dependencies]
 bytemuck = { version = "1.25.2", default-features = false, features = ["extern_crate_alloc"] }
-resvg = "0.49.0"
+resvg = "0.50.0"
 usvg = "0.49.0"
 tiny-skia = "0.12.0"
 
