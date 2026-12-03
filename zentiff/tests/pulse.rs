@@ -21,10 +21,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use enough::{Stop, StopReason, Unstoppable};
 use zencodec::decode::{Decode as _, DecodeJob as _, DecoderConfig as _, DynDecoderConfig};
 use zencodec::encode::{DynEncoderConfig, EncodeJob as _, Encoder as _, EncoderConfig as _};
+use zencodec::errors::CategorizedError as _;
 use zencodec::how_far::{
     Child, Execution, PhaseSpec, PlanError, Pulse, Report, SharedPulse, StopOnly, Total,
 };
-use zencodec::{CategorizedError as _, CodecErrorExt as _, ErrorCategory};
+use zencodec::{CodecErrorExt as _, ErrorCategory};
 use zenpixels::{PixelBuf, PixelFormat, PixelView};
 use zentiff::codec::{TiffDecoderCodecConfig, TiffEncoderCodecConfig};
 use zentiff::{TiffDecodeConfig, TiffEncodeConfig};

@@ -18,22 +18,20 @@ garb = { git = "https://github.com/imazen/garb", rev = "457ff8b9153e9d675a39dc09
 linear-srgb = { git = "https://github.com/imazen/linear-srgb", rev = "ae83f19426737635fee3dd16f228681019f52585" }
 # One unpublished core family from the Zenpixels 0.5 integration. Members use registry
 # requirements so downstream consumers can choose one family with their root patch.
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
-zencodec-testkit = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
-zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
-zencodec-media = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
-zencodec-media-testkit = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
-zenmeta = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "41b7999542b8f3cbb34e0230139ae4c59e237e0c" }
+zencodec-testkit = { git = "https://github.com/imazen/zencodec", rev = "41b7999542b8f3cbb34e0230139ae4c59e237e0c" }
+zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "41b7999542b8f3cbb34e0230139ae4c59e237e0c" }
+zencodec-media = { git = "https://github.com/imazen/zencodec", rev = "41b7999542b8f3cbb34e0230139ae4c59e237e0c" }
+zencodec-media-testkit = { git = "https://github.com/imazen/zencodec", rev = "41b7999542b8f3cbb34e0230139ae4c59e237e0c" }
+zenmeta = { git = "https://github.com/imazen/zencodec", rev = "41b7999542b8f3cbb34e0230139ae4c59e237e0c" }
 # Zenpixels and its converter are pinned to the same source revision.
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "2e5a1735f60dec2888ed07db29be936cdf9bf9db" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "2e5a1735f60dec2888ed07db29be936cdf9bf9db" }
-# Zenjpeg and Ultrahdr Core share the pinned Zenpixels and zencodec contracts.
-ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "631855c61db6e84e8cb574644f8fe265e8632b25" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "08f3753ff9a776c84a38269a6b750316946c6d14" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "08f3753ff9a776c84a38269a6b750316946c6d14" }
 # Pinned PDF stream resource-limit fork used by zenpdf.
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "2ce50d0164878b8505e118f81dcb1d0367b26957" }
 
-# Zenjpeg PR 3A supplies sans-I/O JpegIncrementalDecoder + zenpixels 0.5 / zencodec 0.3 alignment.
-zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "0a5fdaded0b050392d1096b6116938daa28dbe4b" }
+# Zenjpeg supplies TIFF JPEG decoding with the same Zenpixels and zencodec contracts.
+zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "0a2d8858a4aa4e13e06b9e9e4f512bf86df44388" }
 
 # Pinned TIFF scratch-buffer resource-limit fork used by zentiff.
 tiff = { git = "https://github.com/lilith/image-tiff", rev = "10a3b6b2fa88eb5943525066a989ea9e64e644d5" }

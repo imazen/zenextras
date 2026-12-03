@@ -153,20 +153,23 @@ impl ExrDecoderConfig {
             CustomPrimaries::new(xy(c.red), xy(c.green), xy(c.blue), xy(c.white))
         });
         let mut format = if channels == 4 {
-            PixelFormat::RGBAF32_LINEAR.with_alpha(AlphaMode::Premultiplied).map_err(|_| at!(ExrError::Unsupported("invalid associated alpha layout")))?
+            PixelFormat::RGBAF32_LINEAR
+                .with_alpha(AlphaMode::Premultiplied)
+                .map_err(|_| at!(ExrError::Unsupported("invalid associated alpha layout")))?
         } else {
             PixelFormat::RGBF32_LINEAR
         };
         format = match custom_primaries {
             Some(p) => format.with_custom_primaries(p),
             None => format.with_primaries(Primaries::Unknown),
-        }.map_err(|_| at!(ExrError::Unsupported("incompatible RGB color")))?;
+        }
+        .map_err(|_| at!(ExrError::Unsupported("incompatible RGB color")))?;
         if let Some(white) = header
             .own_attributes
             .white_luminance
             .and_then(DiffuseWhite::new)
         {
-            format = format.with_white(white);
+            format = format.with_diffuse_white(white);
         }
         let samples = bytes / size_of::<f32>();
         let mut storage = Vec::new();

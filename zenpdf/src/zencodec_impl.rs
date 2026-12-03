@@ -18,10 +18,12 @@ extern crate alloc;
 use alloc::borrow::Cow;
 
 use whereat::At;
+use zencodec::advanced::ImageFormatDefinition;
+use zencodec::decode::Unsupported;
 use zencodec::decode::{DecodeCapabilities, DecodeOutput, OutputInfo};
 use zencodec::{
-    CodecError, ImageFormat, ImageFormatDefinition, ImageInfo, ImageSequence, ResourceLimits,
-    SharedPulse, Unsupported, UnsupportedOperation,
+    CodecError, ImageFormat, ImageInfo, ImageSequence, ResourceLimits, SharedPulse,
+    UnsupportedOperation,
 };
 use zenpixels::PixelFormat;
 
@@ -29,14 +31,14 @@ use crate::alloc_util::AllocPref;
 use crate::error::PdfError;
 use crate::render::{self, RenderBounds};
 
-/// Lower the public zencodec [`AllocPreference`](zencodec::AllocPreference) onto
+/// Lower the public zencodec [`AllocPreference`](zencodec::resources::AllocPreference) onto
 /// the crate-internal [`AllocPref`]. Any unrecognized (future,
 /// `#[non_exhaustive]`) variant maps to [`AllocPref::CodecDefault`] (existing
 /// behavior).
-fn alloc_pref_from_zencodec(pref: zencodec::AllocPreference) -> AllocPref {
+fn alloc_pref_from_zencodec(pref: zencodec::resources::AllocPreference) -> AllocPref {
     match pref {
-        zencodec::AllocPreference::Fallible => AllocPref::Fallible,
-        zencodec::AllocPreference::Infallible => AllocPref::Infallible,
+        zencodec::resources::AllocPreference::Fallible => AllocPref::Fallible,
+        zencodec::resources::AllocPreference::Infallible => AllocPref::Infallible,
         _ => AllocPref::CodecDefault,
     }
 }
@@ -353,7 +355,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for PdfDecodeJob {
             Ok(inv) => Ok(inv),
             Err(crate::inventory::InvError::Parts(e)) => Err(CodecError::from_parts(
                 Some("zenpdf"),
-                zencodec::CategorizedError::category(&e),
+                zencodec::errors::CategorizedError::category(&e),
                 Box::new(e),
             )
             .start_at()),
@@ -397,15 +399,8 @@ impl<'a> zencodec::decode::DecodeJob<'a> for PdfDecodeJob {
         })
     }
 
-    fn push_decoder(
-        self,
-        data: Cow<'a, [u8]>,
-        sink: &mut dyn zencodec::decode::DecodeRowSink,
-        preferred: &[PixelFormat],
-    ) -> Result<OutputInfo, At<CodecError>> {
-        zencodec::helpers::copy_decode_to_sink(self, data, sink, preferred, |e| {
-            PdfError::Sink(e).into()
-        })
+    fn wrap_sink_error(e: zencodec::decode::SinkError) -> Self::Error {
+        PdfError::Sink(e).into()
     }
 
     fn streaming_decoder(

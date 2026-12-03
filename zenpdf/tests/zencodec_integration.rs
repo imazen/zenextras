@@ -159,9 +159,9 @@ fn push_decoder() {
         fn provide_next_buffer(
             &mut self,
             strip: zencodec::decode::RowStrip,
-            pixel_format: PixelFormat,
+            pixel_format: &PixelFormat,
         ) -> Result<PixelViewMut<'_>, SinkError> {
-            assert_eq!(self.format.as_ref(), Some(&pixel_format));
+            assert_eq!(self.format.as_ref(), Some(pixel_format));
             let start = strip.y as usize * self.stride;
             let end = start + strip.height as usize * self.stride;
             PixelViewMut::new_with_format_cow(
@@ -169,7 +169,7 @@ fn push_decoder() {
                 strip.width,
                 strip.height,
                 self.stride,
-                zenpixels::FormatCow::from_owned(pixel_format),
+                zenpixels::FormatCow::from_owned(pixel_format.clone()),
             )
             .map_err(|e| -> SinkError { e.to_string().into() })
         }
@@ -255,7 +255,7 @@ fn format_detection() {
 
 // --- AllocPreference (3-mode) tests ---
 
-fn render_bytes_under(pref: zencodec::AllocPreference) -> Vec<u8> {
+fn render_bytes_under(pref: zencodec::resources::AllocPreference) -> Vec<u8> {
     let limits = ResourceLimits::none().with_prefer_fallible_allocations(pref);
     let out = PdfDecoderConfig::new()
         .with_bounds(RenderBounds::Scale(0.5))
@@ -274,9 +274,9 @@ fn render_bytes_under(pref: zencodec::AllocPreference) -> Vec<u8> {
 /// the output.
 #[test]
 fn alloc_pref_modes_render_byte_identical() {
-    let default = render_bytes_under(zencodec::AllocPreference::CodecDefault);
-    let fallible = render_bytes_under(zencodec::AllocPreference::Fallible);
-    let infallible = render_bytes_under(zencodec::AllocPreference::Infallible);
+    let default = render_bytes_under(zencodec::resources::AllocPreference::CodecDefault);
+    let fallible = render_bytes_under(zencodec::resources::AllocPreference::Fallible);
+    let infallible = render_bytes_under(zencodec::resources::AllocPreference::Infallible);
     assert!(!default.is_empty());
     assert_eq!(default, fallible);
     assert_eq!(default, infallible);
@@ -309,7 +309,8 @@ fn estimate_decode_resources_scales_with_output() {
 #[test]
 fn envelope_category_survives_dyn_erasure() {
     use zencodec::decode::DynDecoderConfig;
-    use zencodec::{CodecError, CodecErrorExt, ErrorCategory, ImageError};
+    use zencodec::errors::ImageError;
+    use zencodec::{CodecError, CodecErrorExt, ErrorCategory};
 
     let cfg = PdfDecoderConfig::new();
     let dyn_cfg: &dyn DynDecoderConfig = &cfg;
@@ -337,7 +338,8 @@ fn envelope_category_survives_dyn_erasure() {
 /// boundary above bridges into the envelope.
 #[test]
 fn page_out_of_range_is_request_fault() {
-    use zencodec::{CategorizedError, ErrorCategory, InvalidKind, RequestError};
+    use zencodec::ErrorCategory;
+    use zencodec::errors::{CategorizedError, InvalidKind, RequestError};
 
     let data = test_pdf();
     // Test PDF has 1 page — page 5 is out of range.

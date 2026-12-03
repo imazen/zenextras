@@ -5,11 +5,11 @@ use whereat::At;
 /// Errors that can occur during SVG operations.
 ///
 /// Each variant maps to exactly one coarse [`zencodec::ErrorCategory`] (see the
-/// [`CategorizedError`](zencodec::CategorizedError) impl) so consumers can route
+/// [`CategorizedError`](zencodec::errors::CategorizedError) impl) so consumers can route
 /// on the category — HTTP status, retry policy, logging — without matching this
 /// enum directly.
 ///
-/// Note: [`ImageError::Unsupported(UnsupportedImageKind::Feature)`](zencodec::UnsupportedImageKind::Feature)
+/// Note: [`ImageError::Unsupported(UnsupportedImageKind::Feature)`](zencodec::errors::UnsupportedImageKind::Feature)
 /// is structurally unreachable from this crate. `usvg` silently drops SVG
 /// features it doesn't implement while still returning `Ok(tree)` — it does
 /// not report *which* features were dropped (no error variant, no warning
@@ -104,7 +104,7 @@ pub enum SvgError {
     RendererPanicked(String),
 
     /// A configured resource limit was exceeded. Wraps the typed
-    /// [`zencodec::LimitExceeded`] so the [`LimitKind`](zencodec::LimitKind) is
+    /// [`zencodec::LimitExceeded`] so the [`LimitKind`](zencodec::errors::LimitKind) is
     /// preserved; delegates its category to
     /// [`ErrorCategory::Resource(ResourceError::Limits(kind))`].
     ///
@@ -254,15 +254,16 @@ impl From<usvg::Error> for SvgError {
 // coarse `ErrorCategory` so consumers can route on the category without naming
 // this enum. `zencodec` is a non-optional dependency, so this impl is
 // unconditional.
-impl zencodec::CategorizedError for SvgError {
+impl zencodec::errors::CategorizedError for SvgError {
     fn codec_name(&self) -> Option<&'static str> {
         Some("zensvg")
     }
 
     fn category(&self) -> zencodec::ErrorCategory {
-        use zencodec::{
-            ErrorCategory as C, ImageError, InternalKind, InvalidKind, LimitKind, RequestError,
-            ResourceError, UnsupportedImageKind,
+        use zencodec::ErrorCategory as C;
+        use zencodec::errors::{
+            ImageError, InternalKind, InvalidKind, LimitKind, RequestError, ResourceError,
+            UnsupportedImageKind,
         };
         match self {
             // Bad bitstream content: not valid UTF-8, malformed gzip, an
@@ -323,7 +324,7 @@ impl zencodec::CategorizedError for SvgError {
             // enable); `opaque()` matches the established convention (zenpng's
             // `Io` variant maps the same way).
             #[cfg(feature = "optimize")]
-            Self::Io(_) => C::Io(zencodec::CodecIoKind::opaque()),
+            Self::Io(_) => C::Io(zencodec::errors::CodecIoKind::opaque()),
         }
     }
 }
@@ -333,8 +334,8 @@ impl zencodec::CategorizedError for SvgError {
 ///
 /// `.start_at()` begins the location trace at this conversion point;
 /// [`CodecError::of`] then reads the
-/// [`category`](zencodec::CategorizedError::category) *and* the
-/// [`codec_name`](zencodec::CategorizedError::codec_name) from the value. With
+/// [`category`](zencodec::errors::CategorizedError::category) *and* the
+/// [`codec_name`](zencodec::errors::CategorizedError::codec_name) from the value. With
 /// this, `?`/`.into()` on a bare `SvgError` auto-wraps into the envelope the
 /// zencodec trait impls (`crate::codec`) return.
 ///
@@ -350,9 +351,10 @@ impl From<SvgError> for At<zencodec::CodecError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zencodec::{
-        CategorizedError, ErrorCategory as C, ImageError, InternalKind, InvalidKind,
-        LimitKind as L, RequestError, ResourceError, UnsupportedImageKind,
+    use zencodec::ErrorCategory as C;
+    use zencodec::errors::{
+        CategorizedError, ImageError, InternalKind, InvalidKind, LimitKind as L, RequestError,
+        ResourceError, UnsupportedImageKind,
     };
 
     #[test]

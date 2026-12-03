@@ -5,18 +5,17 @@
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
-use alloc::vec;
 use core::fmt;
 
 #[cfg(feature = "encoder")]
 use zencodec::ThreadingPolicy;
 use zencodec::enough::Stop as _;
-use zencodec::plane::{AnyPlane, PlanarLayout, PlaneEncoding, PlaneRef, PlaneSpec};
+use zencodec::plane::{PlanarLayout, PlaneFormat, PlaneView};
 use zencodec::source::NativeBound;
 use zencodec::storage::{OwnedStorage, StorageBudget};
 #[cfg(feature = "encoder")]
 use zencodec::time::TimeBase;
-use zencodec::{JobResources, Pulse, SharedPulse};
+use zencodec::{Pulse, SharedPulse};
 use zencodec_media::frame::{
     ColorClaim, Frame, FrameGeometry, FrameInterpretation, FrameTiming, MapError, MappedPlanes,
     Picture, PlaneRole, Presentation,
@@ -27,6 +26,7 @@ use zencodec_media::packet::RandomAccess;
 use zencodec_media::registry::{
     LocalVideoDecoder, MediaError, VideoDecodeFactory, VideoDecodeNeeds, VideoDecodePlan,
 };
+use zencodec_media::resources::JobResources;
 use zencodec_media::session::{
     CodecConfig, DynVideoDecoder, ProtocolViolation, Receive, SendStatus, SessionError,
     UnsupportedMedia, VideoDecoder, VideoDecoderShim, VideoStreamInfo, erase_video_decoder,
@@ -100,21 +100,24 @@ impl MappedPlanes for MappedYuv420<'_> {
         3
     }
 
-    fn plane(&self, index: usize) -> Option<AnyPlane<'_>> {
-        let cw = self.p.width.div_ceil(2);
-        let ch = self.p.height.div_ceil(2);
-        let (slice, w, h) = match index {
+    fn plane(&self, index: usize) -> Option<PlaneView<'_>> {
+        let (samples, format) = match index {
             0 => (
                 self.p.y.as_slice(),
-                self.p.width as usize,
-                self.p.height as usize,
+                PlaneFormat::new(PlaneRole::Y, SampleType::U8),
             ),
-            1 => (self.p.u.as_slice(), cw as usize, ch as usize),
-            2 => (self.p.v.as_slice(), cw as usize, ch as usize),
+            1 => (
+                self.p.u.as_slice(),
+                PlaneFormat::new(PlaneRole::Cb, SampleType::U8).with_subsampling_420(),
+            ),
+            2 => (
+                self.p.v.as_slice(),
+                PlaneFormat::new(PlaneRole::Cr, SampleType::U8).with_subsampling_420(),
+            ),
             _ => return None,
         };
-        let plane = PlaneRef::new(slice, w, h, w).ok()?;
-        Some(AnyPlane::U8(plane))
+        let (w, h) = format.plane_dimensions_for_frame(self.p.width, self.p.height);
+        PlaneView::from_samples(samples, w, h, format).ok()
     }
 }
 
@@ -235,13 +238,11 @@ impl Vp8VideoDecoder {
         h: u32,
         config: &CodecConfig,
     ) -> Res<Arc<FrameInterpretation>> {
-        let enc = SampleEncoding::new(SampleType::U8, 8, 0)
-            .map_err(|_| SessionError::Codec(Vp8SessionError::InputMismatch))?;
         let layout = PlanarLayout::new(
-            vec![
-                PlaneSpec::new(PlaneRole::Luma, PlaneEncoding::Code(enc)),
-                PlaneSpec::new(PlaneRole::Cb, PlaneEncoding::Code(enc)),
-                PlaneSpec::new(PlaneRole::Cr, PlaneEncoding::Code(enc)),
+            &[
+                PlaneFormat::new(PlaneRole::Y, SampleType::U8),
+                PlaneFormat::new(PlaneRole::Cb, SampleType::U8).with_subsampling_420(),
+                PlaneFormat::new(PlaneRole::Cr, SampleType::U8).with_subsampling_420(),
             ],
             ChromaSubsampling::Yuv420,
             ChromaSiting::Unknown,
@@ -306,7 +307,7 @@ impl VideoDecoder for Vp8VideoDecoder {
         {
             return Err(SessionError::Limit(
                 zencodec_media::limits::MediaLimitExceeded::check(
-                    zencodec::LimitKind::InputSize,
+                    zencodec::errors::LimitKind::InputSize,
                     next_input_total,
                     cap,
                 )
@@ -534,13 +535,13 @@ impl VideoDecodeFactory for Vp8DecodeFactory {
                     && l.siting() == ChromaSiting::Unknown
                     && l.planes().len() == 3
                     && l.planes().iter().map(|p| p.role()).eq([
-                        PlaneRole::Luma,
+                        PlaneRole::Y,
                         PlaneRole::Cb,
                         PlaneRole::Cr,
                     ])
                     && l.planes()
                         .iter()
-                        .all(|p| p.encoding() == PlaneEncoding::Code(expected_enc))
+                        .all(|p| p.sample_encoding() == Some(expected_enc))
             })
         {
             return Err(MediaError::Unsupported(UnsupportedMedia::Codec));
@@ -685,7 +686,12 @@ mod encode {
                 || geom.crop.width != self.width
                 || geom.crop.height != self.height
                 || interp.layout.subsampling() != ChromaSubsampling::Yuv420
-                || interp.layout.planes().len() != 3
+                || !interp
+                    .layout
+                    .roles()
+                    .eq([PlaneRole::Y, PlaneRole::Cb, PlaneRole::Cr])
+                || interp.uniform_code_encoding()
+                    != Some(SampleEncoding::new(SampleType::U8, 8, 0).expect("valid U8"))
             {
                 return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
             }
@@ -705,32 +711,24 @@ mod encode {
             }
 
             let mapped = frame
-                .picture()
                 .map()
                 .map_err(|_| SessionError::Codec(Vp8SessionError::InputMismatch))?;
-            let (Some(AnyPlane::U8(yp)), Some(AnyPlane::U8(up)), Some(AnyPlane::U8(vp))) =
+            let (Some(yp), Some(up), Some(vp)) =
                 (mapped.plane(0), mapped.plane(1), mapped.plane(2))
             else {
                 return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
             };
-            if yp.width() != self.width as usize
-                || yp.height() != self.height as usize
-                || up.width() != self.width.div_ceil(2) as usize
-                || up.height() != self.height.div_ceil(2) as usize
-                || vp.width() != up.width()
-                || vp.height() != up.height()
-                || up.stride() != vp.stride()
-            {
+            if up.stride_bytes() != vp.stride_bytes() {
                 return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
             }
 
             self.enc
                 .push_frame(
-                    yp.strided_samples(),
-                    up.strided_samples(),
-                    vp.strided_samples(),
-                    yp.stride(),
-                    up.stride(),
+                    yp.data(),
+                    up.data(),
+                    vp.data(),
+                    yp.stride_bytes(),
+                    up.stride_bytes(),
                 )
                 .map_err(|e| SessionError::Codec(Vp8SessionError::Encode(e)))?;
 
@@ -835,7 +833,7 @@ mod encode {
                 return Err(MediaError::Unsupported(UnsupportedMedia::Codec));
             }
             if !interp.layout.planes().iter().map(|p| p.role()).eq([
-                PlaneRole::Luma,
+                PlaneRole::Y,
                 PlaneRole::Cb,
                 PlaneRole::Cr,
             ]) {
@@ -843,7 +841,7 @@ mod encode {
             }
             let expected_enc = SampleEncoding::new(SampleType::U8, 8, 0).expect("valid U8");
             for plane in interp.layout.planes() {
-                if plane.encoding() != PlaneEncoding::Code(expected_enc) {
+                if plane.sample_encoding() != Some(expected_enc) {
                     return Err(MediaError::Unsupported(UnsupportedMedia::Codec));
                 }
             }
@@ -964,8 +962,8 @@ mod encode {
 /// in a [`zencodec::CodecSet`] under `org.imazen.vp8.zenvp8`.
 pub fn register_vp8_codec_set(
     set: zencodec::CodecSet,
-) -> Result<zencodec::CodecSet, zencodec::RegistrationError> {
-    use zencodec::{NamedFactory, RegistrationId};
+) -> Result<zencodec::CodecSet, zencodec::advanced::RegistrationError> {
+    use zencodec::advanced::{NamedFactory, RegistrationId};
     use zencodec_media::registry::VideoDecodeRole;
 
     let id = RegistrationId::new("org.imazen.vp8.zenvp8").expect("valid registration id");

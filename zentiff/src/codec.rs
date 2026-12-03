@@ -8,12 +8,13 @@
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
 use enough::Stop;
+use zencodec::color::{IccDisposition, resolve_color_emit};
+use zencodec::decode::ColorAuthority;
 use zencodec::decode::{DecodeCapabilities, DecodeOutput, DecodePolicy, OutputInfo};
 use zencodec::encode::{EncodeCapabilities, EncodeOutput, EncodePolicy};
 use zencodec::{
-    Cicp, CodecError, ColorAuthority, ColorEmitPolicy, IccDisposition, ImageFormat, ImageInfo,
-    ImageSequence, Metadata, Orientation, OrientationHint, Resolution, ResolutionUnit,
-    ResourceLimits, SourceColor, resolve_color_emit,
+    Cicp, CodecError, ColorEmitPolicy, ImageFormat, ImageInfo, ImageSequence, Metadata,
+    Orientation, OrientationHint, Resolution, ResolutionUnit, ResourceLimits, SourceColor,
 };
 use zenpixels::{ChannelOrder, PixelFormat, PixelView, SampleType};
 
@@ -25,14 +26,14 @@ use crate::alloc_util::AllocPref;
 use crate::error::TiffError;
 use crate::{TiffDecodeConfig, TiffEncodeConfig, TiffInfo};
 
-/// Lower the public zencodec [`AllocPreference`](zencodec::AllocPreference) onto
+/// Lower the public zencodec [`AllocPreference`](zencodec::resources::AllocPreference) onto
 /// the crate-internal [`AllocPref`], keeping the decode core free of any
 /// `zencodec` dependency. The `#[non_exhaustive]` fall-through maps any future
 /// zencodec variant to [`AllocPref::CodecDefault`] (existing behavior).
-fn alloc_pref_from_zencodec(pref: zencodec::AllocPreference) -> AllocPref {
+fn alloc_pref_from_zencodec(pref: zencodec::resources::AllocPreference) -> AllocPref {
     match pref {
-        zencodec::AllocPreference::Fallible => AllocPref::Fallible,
-        zencodec::AllocPreference::Infallible => AllocPref::Infallible,
+        zencodec::resources::AllocPreference::Fallible => AllocPref::Fallible,
+        zencodec::resources::AllocPreference::Infallible => AllocPref::Infallible,
         _ => AllocPref::CodecDefault,
     }
 }
@@ -45,7 +46,7 @@ fn alloc_pref_from_zencodec(pref: zencodec::AllocPreference) -> AllocPref {
 #[derive(Debug, Clone, Copy)]
 pub struct TiffSourceEncoding;
 
-impl zencodec::SourceEncodingDetails for TiffSourceEncoding {
+impl zencodec::decode::SourceEncodingDetails for TiffSourceEncoding {
     fn source_generic_quality(&self) -> Option<f32> {
         None
     }
@@ -117,7 +118,7 @@ static TIFF_ENCODE_DESCRIPTORS: &[PixelFormat] = &[
             transfer: zenpixels::Transfer::Srgb,
             range: zenpixels::SignalRange::Full,
             alpha: zenpixels::AlphaMode::Straight,
-            white: None,
+            diffuse_white: None,
         },
     ),
     zenpixels::PixelFormat::new_const(
@@ -129,7 +130,7 @@ static TIFF_ENCODE_DESCRIPTORS: &[PixelFormat] = &[
             transfer: zenpixels::Transfer::Linear,
             range: zenpixels::SignalRange::Full,
             alpha: zenpixels::AlphaMode::Straight,
-            white: None,
+            diffuse_white: None,
         },
     ),
 ];
@@ -213,8 +214,8 @@ impl zencodec::encode::EncoderConfig for TiffEncoderCodecConfig {
         &TIFF_ENCODE_CAPS
     }
 
-    fn is_lossless(&self) -> Option<bool> {
-        Some(true)
+    fn resolved_target_fidelity(&self) -> Option<zencodec::encode::Fidelity> {
+        Some(zencodec::encode::Fidelity::Lossless)
     }
 
     /// Uncalibrated structural estimate (no heaptrack model yet).
@@ -269,7 +270,8 @@ pub struct TiffEncodeJob {
 impl zencodec::encode::EncodeJob for TiffEncodeJob {
     type Error = At<CodecError>;
     type Enc = TiffCodecEncoder;
-    type AnimationFrameEnc = ();
+    type RowEnc = zencodec::encode::Unsupported<Self::Error>;
+    type AnimationFrameEnc = zencodec::encode::Unsupported<Self::Error>;
 
     fn with_pulse(mut self, pulse: zencodec::SharedPulse) -> Self {
         self.pulse = pulse;
@@ -282,9 +284,6 @@ impl zencodec::encode::EncodeJob for TiffEncodeJob {
     ) -> Result<(), zencodec::UnsupportedOperation> {
         let mut admitted = EncodePolicy::none();
         admitted.color = policy.color;
-        admitted.embed_icc = policy.embed_icc;
-        admitted.embed_exif = policy.embed_exif;
-        admitted.embed_xmp = policy.embed_xmp;
         if admitted != policy {
             return Err(zencodec::UnsupportedOperation::EncodePolicy);
         }
@@ -336,7 +335,20 @@ impl zencodec::encode::EncodeJob for TiffEncodeJob {
         })
     }
 
-    fn animation_frame_encoder(self) -> Result<(), At<CodecError>> {
+    fn resource_limits(&self) -> Option<ResourceLimits> {
+        self.limits
+    }
+
+    fn row_encoder(
+        self,
+        _declaration: &zencodec::encode::EncodeDeclaration,
+    ) -> Result<Self::RowEnc, Self::Error> {
+        Err(CodecError::of(at!(TiffError::from(
+            zencodec::UnsupportedOperation::RowLevelEncode,
+        ))))
+    }
+
+    fn animation_frame_encoder(self) -> Result<Self::AnimationFrameEnc, Self::Error> {
         Err(CodecError::of(at!(TiffError::from(
             zencodec::UnsupportedOperation::AnimationEncode,
         ))))
@@ -359,7 +371,7 @@ impl TiffCodecEncoder {
     /// Enforce the configured [`ResourceLimits`] against the pixels to encode.
     ///
     /// Uses the typed [`zencodec::LimitExceeded`] (rather than a stringified
-    /// message) so the specific [`LimitKind`](zencodec::LimitKind) survives into
+    /// message) so the specific [`LimitKind`](zencodec::errors::LimitKind) survives into
     /// the error's [`ErrorCategory`](zencodec::ErrorCategory) — this helper lives
     /// in the `zencodec`-gated `codec` module, so the typed cause is always
     /// available here (contrast the native, zencodec-independent decode core's
@@ -485,62 +497,48 @@ fn lower_metadata(
         zenpixels::ColorSpace::Icc { profile, .. } => Some(profile),
         _ => meta.icc_profile.as_ref(),
     };
-    let icc = if policy.resolve_icc(true) {
-        if let Some(profile) = source_icc
-            && crate::decode::icc_color_space(profile).is_none()
-        {
-            // Keep legacy opaque ICC tag bytes without assigning them active color meaning.
-            allow_profile.then(|| profile.to_vec())
-        } else if source_icc.is_none()
-            && meta.cicp.is_none()
-            && matches!(
-                spec.color(),
-                zenpixels::ColorSpace::Rgb {
-                    transfer: zenpixels::Transfer::Unknown,
-                    ..
-                } | zenpixels::ColorSpace::Gray {
-                    transfer: zenpixels::Transfer::Unknown,
-                    ..
-                }
-            )
-        {
-            None
-        } else {
-            if let Some(profile) = source_icc {
-                src = src
-                    .with_icc_profile(profile.clone())
-                    .with_color_authority(ColorAuthority::Icc);
+    let icc = if let Some(profile) = source_icc
+        && crate::decode::icc_color_space(profile).is_none()
+    {
+        // Keep legacy opaque ICC tag bytes without assigning them active color meaning.
+        allow_profile.then(|| profile.to_vec())
+    } else if source_icc.is_none()
+        && meta.cicp.is_none()
+        && matches!(
+            spec.color(),
+            zenpixels::ColorSpace::Rgb {
+                transfer: zenpixels::Transfer::Unknown,
+                ..
+            } | zenpixels::ColorSpace::Gray {
+                transfer: zenpixels::Transfer::Unknown,
+                ..
             }
-            let plan = resolve_color_emit(&src, spec.color(), &TIFF_ENCODE_CAPS, color_policy)
-                .map_err(|error| at!(TiffError::Encode(alloc::format!("{error}"))))?;
-            match plan.icc {
-                IccDisposition::KeepSource => source_icc.map(|profile| profile.to_vec()),
-                IccDisposition::SynthesizeFrom(cicp) => synth_icc_from_cicp(cicp, false)?,
-                IccDisposition::SynthesizeGrayFrom(cicp) => {
-                    synth_icc_from_cicp(gray_cicp.unwrap_or(cicp), true)?
-                }
-                IccDisposition::Drop => gray_cicp
-                    .map(|cicp| synth_icc_from_cicp(cicp, true))
-                    .transpose()?
-                    .flatten(),
-                _ => None,
-            }
+        )
+    {
+        None
+    } else {
+        if let Some(profile) = source_icc {
+            src = src
+                .with_icc_profile(profile.clone())
+                .with_color_authority(ColorAuthority::Icc);
         }
-    } else {
-        None
+        let plan = resolve_color_emit(&src, spec.color(), &TIFF_ENCODE_CAPS, color_policy)
+            .map_err(|error| at!(TiffError::Encode(alloc::format!("{error}"))))?;
+        match plan.icc {
+            IccDisposition::KeepSource => source_icc.map(|profile| profile.to_vec()),
+            IccDisposition::SynthesizeFrom(cicp) => synth_icc_from_cicp(cicp, false)?,
+            IccDisposition::SynthesizeGrayFrom(cicp) => {
+                synth_icc_from_cicp(gray_cicp.unwrap_or(cicp), true)?
+            }
+            IccDisposition::Drop => gray_cicp
+                .map(|cicp| synth_icc_from_cicp(cicp, true))
+                .transpose()?
+                .flatten(),
+            _ => None,
+        }
     };
-
-    // --- EXIF / XMP (already retention-filtered by the policy layer) ------
-    let exif: Option<Vec<u8>> = if policy.resolve_exif(true) {
-        meta.exif.as_deref().map(|b| b.to_vec())
-    } else {
-        None
-    };
-    let xmp: Option<Vec<u8>> = if policy.resolve_xmp(true) {
-        meta.xmp.as_deref().map(|b| b.to_vec())
-    } else {
-        None
-    };
+    let exif = meta.exif.as_deref().map(<[u8]>::to_vec);
+    let xmp = meta.xmp.as_deref().map(<[u8]>::to_vec);
 
     // --- Orientation → IFD0 tag 274 --------------------------------------
     let orientation = match meta.orientation {
@@ -746,8 +744,8 @@ impl TiffDecodeJob {
 impl<'a> zencodec::decode::DecodeJob<'a> for TiffDecodeJob {
     type Error = At<CodecError>;
     type Dec = TiffCodecDecoder<'a>;
-    type StreamDec = zencodec::Unsupported<At<CodecError>>;
-    type AnimationFrameDec = zencodec::Unsupported<At<CodecError>>;
+    type StreamDec = zencodec::decode::Unsupported<At<CodecError>>;
+    type AnimationFrameDec = zencodec::decode::Unsupported<At<CodecError>>;
 
     fn with_pulse(mut self, pulse: zencodec::SharedPulse) -> Self {
         self.pulse = pulse;
@@ -819,7 +817,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for TiffDecodeJob {
             }
             Err(crate::inventory::Failed::Parts(e)) => Err(at!(CodecError::from_parts(
                 Some("zentiff"),
-                zencodec::CategorizedError::category(&e),
+                zencodec::errors::CategorizedError::category(&e),
                 alloc::boxed::Box::new(e),
             ))),
         }
@@ -887,22 +885,15 @@ impl<'a> zencodec::decode::DecodeJob<'a> for TiffDecodeJob {
         })
     }
 
-    fn push_decoder(
-        self,
-        data: Cow<'a, [u8]>,
-        sink: &mut dyn zencodec::decode::DecodeRowSink,
-        preferred: &[PixelFormat],
-    ) -> Result<OutputInfo, Self::Error> {
-        zencodec::helpers::copy_decode_to_sink(self, data, sink, preferred, |e| {
-            CodecError::of(at!(TiffError::InvalidInput(e.to_string())))
-        })
+    fn wrap_sink_error(e: zencodec::decode::SinkError) -> Self::Error {
+        CodecError::of(at!(TiffError::InvalidInput(e.to_string())))
     }
 
     fn streaming_decoder(
         self,
         _data: Cow<'a, [u8]>,
         _preferred: &[PixelFormat],
-    ) -> Result<zencodec::Unsupported<At<CodecError>>, At<CodecError>> {
+    ) -> Result<zencodec::decode::Unsupported<At<CodecError>>, At<CodecError>> {
         Err(CodecError::of(at!(TiffError::from(
             zencodec::UnsupportedOperation::RowLevelDecode,
         ))))
@@ -912,7 +903,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for TiffDecodeJob {
         self,
         _data: Cow<'a, [u8]>,
         _preferred: &[PixelFormat],
-    ) -> Result<zencodec::Unsupported<At<CodecError>>, At<CodecError>> {
+    ) -> Result<zencodec::decode::Unsupported<At<CodecError>>, At<CodecError>> {
         Err(CodecError::of(at!(TiffError::from(
             zencodec::UnsupportedOperation::AnimationDecode,
         ))))
@@ -1194,10 +1185,7 @@ mod tests {
     #[test]
     fn fidelity_is_always_lossless() {
         use zencodec::encode::Fidelity;
-        // zentiff encodes lossless only, so the zencodec 0.1.25 default
-        // with_fidelity/resolved_target_fidelity bridge resolves every Fidelity
-        // request to Lossless (driven by is_lossless() == Some(true)); a lossy
-        // target is best-effort lossless.
+        // Best-effort fidelity selection keeps TIFF lossless for all targets.
         assert_eq!(
             TiffEncoderCodecConfig::new().resolved_target_fidelity(),
             Some(Fidelity::Lossless)
@@ -1341,7 +1329,10 @@ mod tests {
     #[test]
     fn lossless_always_true() {
         let config = TiffEncoderCodecConfig::new();
-        assert_eq!(config.is_lossless(), Some(true));
+        assert_eq!(
+            config.resolved_target_fidelity(),
+            Some(zencodec::encode::Fidelity::Lossless)
+        );
     }
 
     #[test]

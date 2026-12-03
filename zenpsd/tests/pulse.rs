@@ -18,10 +18,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use enough::{Stop, StopReason};
 use zencodec::decode::{Decode as _, DecodeJob as _, DecoderConfig as _, DynDecoderConfig};
+use zencodec::errors::CategorizedError as _;
 use zencodec::how_far::{
     Child, Execution, PhaseSpec, PlanError, Pulse, Report, SharedPulse, StopOnly, Total,
 };
-use zencodec::{CategorizedError as _, CodecErrorExt as _, ErrorCategory};
+use zencodec::{CodecErrorExt as _, ErrorCategory};
 use zenpsd::PsdDecoderConfig;
 
 const W: u32 = 16;

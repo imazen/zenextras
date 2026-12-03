@@ -28,7 +28,6 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
-use zencodec::JobResources;
 use zencodec::encode::OutputBuffer;
 use zencodec::source::{NativeBound, SourceAccess};
 use zencodec::time::{TimeBase, Timestamp};
@@ -44,6 +43,7 @@ use zencodec_media::registry::{
     ContainerId, ContainerProbe, DemuxFactory, DemuxNeeds, DemuxOffer, MediaError, MuxFactory,
     MuxNeeds, MuxPlan, ProbeLimits, TimingPolicy,
 };
+use zencodec_media::resources::JobResources;
 use zencodec_media::session::{ErasedError, ProtocolViolation, SessionError, UnsupportedMedia};
 use zencodec_media::track::{CodecId, CodecTag, TrackInfo, TrackKind, VideoTrackInfo};
 
@@ -457,8 +457,12 @@ impl IvfDemuxer {
 }
 
 fn packet_alloc_limit(len: usize) -> zencodec_media::limits::MediaLimitExceeded {
-    zencodec_media::limits::MediaLimitExceeded::check(zencodec::LimitKind::Memory, len as u64, 0)
-        .expect_err("a zero limit refuses any allocation")
+    zencodec_media::limits::MediaLimitExceeded::check(
+        zencodec::errors::LimitKind::Memory,
+        len as u64,
+        0,
+    )
+    .expect_err("a zero limit refuses any allocation")
 }
 
 impl Demuxer for IvfDemuxer {
@@ -811,7 +815,7 @@ impl Muxer for IvfMuxer {
         let len = u32::try_from(bytes.len()).map_err(|_| {
             SessionError::Limit(
                 zencodec_media::limits::MediaLimitExceeded::check(
-                    zencodec::LimitKind::PacketBytes,
+                    zencodec::errors::LimitKind::PacketBytes,
                     bytes.len() as u64,
                     u64::from(u32::MAX),
                 )
@@ -1084,9 +1088,9 @@ impl MuxFactory for IvfMuxFactory {
 /// under `org.imazen.ivf.zenivf`.
 pub fn register_ivf_codec_set(
     set: zencodec::CodecSet,
-) -> Result<zencodec::CodecSet, zencodec::RegistrationError> {
+) -> Result<zencodec::CodecSet, zencodec::advanced::RegistrationError> {
     use alloc::sync::Arc;
-    use zencodec::{NamedFactory, RegistrationId};
+    use zencodec::advanced::{NamedFactory, RegistrationId};
     use zencodec_media::registry::{DemuxRole, MuxRole};
 
     let id = RegistrationId::new("org.imazen.ivf.zenivf").expect("valid registration id");

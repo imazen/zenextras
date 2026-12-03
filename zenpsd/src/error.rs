@@ -89,15 +89,15 @@ impl From<enough::StopReason> for PsdError {
 }
 
 #[cfg(feature = "zencodec")]
-impl zencodec::CategorizedError for PsdError {
+impl zencodec::errors::CategorizedError for PsdError {
     fn codec_name(&self) -> Option<&'static str> {
         Some("zenpsd")
     }
 
     fn category(&self) -> zencodec::ErrorCategory {
-        use zencodec::{
-            ErrorCategory as C, ImageError as I, InternalKind, ResourceError,
-            UnsupportedImageKind as U,
+        use zencodec::ErrorCategory as C;
+        use zencodec::errors::{
+            ImageError as I, InternalKind, ResourceError, UnsupportedImageKind as U,
         };
 
         match self {
@@ -115,7 +115,7 @@ impl zencodec::CategorizedError for PsdError {
             PsdError::Stopped(reason) => C::from(*reason),
             PsdError::UnsupportedOperation(op) => op.category(),
             PsdError::Limit(limit) => limit.category(),
-            PsdError::Sink(_) => C::Io(zencodec::CodecIoKind::opaque()),
+            PsdError::Sink(_) => C::Io(zencodec::errors::CodecIoKind::opaque()),
         }
     }
 }
@@ -152,8 +152,9 @@ mod tests {
     #[cfg(feature = "zencodec")]
     #[test]
     fn error_categories_match_contract() {
-        use zencodec::{
-            CategorizedError, ErrorCategory as C, ImageError as I, InternalKind, ResourceError,
+        use zencodec::ErrorCategory as C;
+        use zencodec::errors::{
+            CategorizedError, ImageError as I, InternalKind, ResourceError,
             UnsupportedImageKind as U,
         };
 

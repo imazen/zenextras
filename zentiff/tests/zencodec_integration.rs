@@ -468,10 +468,10 @@ fn metadata_web_policy_roundtrip_keeps_icc_orientation_strips_gps() {
 
     // The filtering happens in `Metadata::filtered` — verify GPS is removed
     // there, the rights tag and orientation survive, before anything is encoded.
-    let filtered = meta.filtered(&MetadataPolicy::Web);
+    let filtered = zenmeta::metadata::filter(&meta, &MetadataPolicy::Web);
     assert_eq!(filtered.orientation, Orientation::Rotate90);
     {
-        let parsed = zencodec::Exif::parse(filtered.exif.as_deref().unwrap())
+        let parsed = zenmeta::exif::Exif::parse(filtered.exif.as_deref().unwrap())
             .expect("filtered EXIF should still parse");
         assert!(!parsed.has_gps(), "Web policy must strip the GPS sub-IFD");
         assert_eq!(
@@ -656,14 +656,17 @@ fn foreign_exif_blob_decomposes_into_correct_native_ifds() {
     // (no retention stripping) so every tag must survive — routed to its IFD.
     let exif = foreign_exif_le();
     // Sanity-check the source blob is well-formed and carries GPS.
-    let parsed = zencodec::Exif::parse(&exif).expect("foreign blob should parse");
+    let parsed = zenmeta::exif::Exif::parse(&exif).expect("foreign blob should parse");
     assert!(parsed.has_gps(), "source blob must carry a GPS sub-IFD");
 
     let meta = Metadata::none().with_exif(exif);
     let buf = make_rgb8(4, 4);
     let encoded = TiffEncoderCodecConfig::new()
         .job()
-        .with_unfiltered_metadata(meta.filtered(&MetadataPolicy::PreserveExact))
+        .with_unfiltered_metadata(zenmeta::metadata::filter(
+            &meta,
+            &MetadataPolicy::PreserveExact,
+        ))
         .encoder()
         .unwrap()
         .encode(buf.as_view())
@@ -822,17 +825,20 @@ fn checked_preserve_exact_refuses_without_writing() {
         Some(&UnsupportedOperation::MetadataRetention)
     );
 
+    use zencodec::IccRetention;
+    use zencodec::color::{CicpEmission, ColorEmitFields, ColorEmitPolicy};
+
+    let drop_icc = EncodePolicy::none().with_color(ColorEmitPolicy::Custom(ColorEmitFields::new(
+        IccRetention::Drop,
+        CicpEmission::Never,
+    )));
     // A later policy can also conflict with a successfully checked offer.
     job.try_set_metadata_policy(
-        Metadata::none().with_xmp(b"<meta/>".as_slice()),
+        Metadata::none().with_icc(b"opaque ICC".as_slice()),
         MetadataPolicy::PreserveExact,
     )
     .unwrap();
-    let encoder = job
-        .try_with_policy(EncodePolicy::none().with_embed_xmp(false))
-        .unwrap()
-        .encoder()
-        .unwrap();
+    let encoder = job.try_with_policy(drop_icc).unwrap().encoder().unwrap();
     let err = encoder.encode(make_rgb8(4, 3).as_view()).unwrap_err();
     assert_eq!(
         err.unsupported_operation(),
@@ -843,13 +849,11 @@ fn checked_preserve_exact_refuses_without_writing() {
     let mut dyn_job = TiffEncoderCodecConfig::new().dyn_job();
     dyn_job
         .try_set_metadata_policy(
-            Metadata::none().with_xmp(b"<meta/>".as_slice()),
+            Metadata::none().with_icc(b"opaque ICC".as_slice()),
             MetadataPolicy::PreserveExact,
         )
         .unwrap();
-    dyn_job
-        .try_set_policy(EncodePolicy::none().with_embed_xmp(false))
-        .unwrap();
+    dyn_job.try_set_policy(drop_icc).unwrap();
     let err = dyn_job
         .into_encoder()
         .unwrap()
@@ -892,8 +896,6 @@ fn assert_icc_header(icc: &[u8], space: &[u8; 4]) {
 
 #[test]
 fn display_p3_synthesis_matches_d50_matrix_and_srgb_curve() {
-    use zenpixels::Primaries;
-
     let buf = PixelBuf::from_typed(
         vec![231u8, 66, 12, 17, 154, 199],
         2,
@@ -996,11 +998,10 @@ fn gray_pq_and_p3_emit_gray_icc_without_changing_u16_samples() {
         .unwrap();
         let encoded = TiffEncoderCodecConfig::new()
             .job()
-            .with_unfiltered_metadata(
-                Metadata::none()
-                    .with_cicp(cicp)
-                    .filtered(&MetadataPolicy::PreserveExact),
-            )
+            .with_unfiltered_metadata(zenmeta::metadata::filter(
+                &Metadata::none().with_cicp(cicp),
+                &MetadataPolicy::PreserveExact,
+            ))
             .encoder()
             .unwrap()
             .encode(buf.as_view())
@@ -1033,7 +1034,10 @@ fn srgb_cicp_only_source_embeds_no_icc() {
 
     let encoded = TiffEncoderCodecConfig::new()
         .job()
-        .with_unfiltered_metadata(meta.filtered(&MetadataPolicy::PreserveExact))
+        .with_unfiltered_metadata(zenmeta::metadata::filter(
+            &meta,
+            &MetadataPolicy::PreserveExact,
+        ))
         .encoder()
         .unwrap()
         .encode(buf.as_view())
@@ -1078,7 +1082,10 @@ fn metadata_default_no_metadata_is_byte_identical() {
 
 /// Decode `encoded` under the given [`AllocPreference`] (or the default
 /// `CodecDefault` when `pref` is `None`) and return the raw contiguous bytes.
-fn decode_bytes_under_pref(encoded: &[u8], pref: Option<zencodec::AllocPreference>) -> Vec<u8> {
+fn decode_bytes_under_pref(
+    encoded: &[u8],
+    pref: Option<zencodec::resources::AllocPreference>,
+) -> Vec<u8> {
     let job = TiffDecoderCodecConfig::new().job();
     let job = match pref {
         Some(p) => job.with_limits(ResourceLimits::none().with_prefer_fallible_allocations(p)),
@@ -1098,8 +1105,14 @@ fn decode_bytes_under_pref(encoded: &[u8], pref: Option<zencodec::AllocPreferenc
 /// All three allocation modes must yield byte-identical decoded output.
 fn assert_all_alloc_modes_agree(encoded: &[u8]) {
     let default = decode_bytes_under_pref(encoded, None); // CodecDefault
-    let fallible = decode_bytes_under_pref(encoded, Some(zencodec::AllocPreference::Fallible));
-    let infallible = decode_bytes_under_pref(encoded, Some(zencodec::AllocPreference::Infallible));
+    let fallible = decode_bytes_under_pref(
+        encoded,
+        Some(zencodec::resources::AllocPreference::Fallible),
+    );
+    let infallible = decode_bytes_under_pref(
+        encoded,
+        Some(zencodec::resources::AllocPreference::Infallible),
+    );
     assert_eq!(
         default, fallible,
         "Fallible decode must be byte-identical to the default decode"

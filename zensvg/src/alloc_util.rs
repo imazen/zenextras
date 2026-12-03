@@ -21,7 +21,7 @@
 //! This module still exists for two reasons:
 //!
 //! * **Boundary symmetry** — the [`codec`](crate::codec) module lowers
-//!   `zencodec::AllocPreference` into the crate-local [`AllocPref`] at the
+//!   `zencodec::resources::AllocPreference` into the crate-local [`AllocPref`] at the
 //!   decode boundary and threads it onto the internal render config, so the
 //!   plumbing matches the sibling codecs (zentiff, zenpng) even though zensvg
 //!   has no site to apply it to today. If a future zensvg-owned buffer is added
@@ -33,7 +33,7 @@
 //!   are identical across the ecosystem.
 //!
 //! [`AllocPref`] is the crate-local mirror of
-//! [`zencodec::AllocPreference`](https://docs.rs/zencodec): a **3-mode,
+//! [`zencodec::resources::AllocPreference`](https://docs.rs/zencodec): a **3-mode,
 //! per-site override** of each site's default. `Fallible` / `Infallible` force
 //! one path everywhere; `CodecDefault` keeps each site's own default. The
 //! helpers take the caller's preference *and* the site default and resolve them
@@ -46,7 +46,7 @@ use crate::error::SvgError;
 
 /// Per-site allocation fallibility preference.
 ///
-/// Crate-local mirror of `zencodec::AllocPreference` so the render core stays
+/// Crate-local mirror of `zencodec::resources::AllocPreference` so the render core stays
 /// independent of the `zencodec` types. The [`codec`](crate::codec) module
 /// converts between the two at the `zencodec` decode boundary. Default is
 /// [`CodecDefault`](Self::CodecDefault), which preserves each site's own

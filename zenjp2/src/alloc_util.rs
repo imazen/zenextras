@@ -4,7 +4,7 @@
 //! the interleaved output and applies the selected policy to that allocation.
 //!
 //! [`AllocPref`] is the crate-local mirror of
-//! [`zencodec::AllocPreference`](https://docs.rs/zencodec): a **3-mode,
+//! [`zencodec::resources::AllocPreference`](https://docs.rs/zencodec): a **3-mode,
 //! per-site override** of each site's default. `Fallible` / `Infallible` force
 //! one path everywhere; `CodecDefault` keeps each site's own default. The
 //! helpers take the caller's preference *and* the site default and resolve them
@@ -21,7 +21,7 @@ use crate::error::Jp2Error;
 
 /// Per-site allocation fallibility preference.
 ///
-/// Crate-local mirror of `zencodec::AllocPreference` so the decode core stays
+/// Crate-local mirror of `zencodec::resources::AllocPreference` so the decode core stays
 /// feature-agnostic. The [`codec`](crate::codec) module converts between the
 /// two at the `zencodec` decode boundary. Default is
 /// [`CodecDefault`](Self::CodecDefault), which preserves each site's own

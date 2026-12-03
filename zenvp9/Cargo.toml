@@ -20,14 +20,14 @@ media = ["dep:enough", "dep:zencodec", "dep:zencodec-media", "dep:zenpixels"]
 [dependencies]
 enough = { version = "0.4.5", default-features = false, optional = true }
 rusty_vp9 = { version = "=0.3.0", optional = true }
-zencodec = { version = ">=0.3.0, <0.5.0", default-features = false, optional = true }
-zencodec-media = { version = "0.2.0", optional = true }
+zencodec = { version = ">=0.2.0, <0.3.0", default-features = false, optional = true }
+zencodec-media = { version = "0.1.0", optional = true }
 zenpixels = { version = ">=0.5.0, <0.6.0", default-features = false, optional = true }
 
 [dev-dependencies]
-zencodec = { version = ">=0.3.0, <0.5.0" }
-zencodec-media = { version = "0.2.0" }
-zencodec-media-testkit = { version = "0.2.0" }
+zencodec = { version = ">=0.2.0, <0.3.0" }
+zencodec-media = { version = "0.1.0" }
+zencodec-media-testkit = { version = "0.1.0" }
 zenivf = { path = "../zenivf" }
 zenwebm = { path = "../zenwebm" }
 

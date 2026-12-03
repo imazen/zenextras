@@ -11,16 +11,17 @@ from pathlib import Path
 import shutil
 import subprocess
 
-CORE = "093211c276fbb1781bec1601d7cb6b0fb92f245a"
-PIXELS = "e0dba0052a839ecfe17e4c911a3761e793605adf"
+CORE = "41b7999542b8f3cbb34e0230139ae4c59e237e0c"
+PIXELS = "08f3753ff9a776c84a38269a6b750316946c6d14"
 FAMILY = {"zencodec", "zencodec-testkit", "zencodec-io", "zencodec-media",
           "zencodec-media-testkit", "zencodec-coroutine", "zenmeta"}
 PIXEL_FAMILY = {"zenpixels", "zenpixels-convert"}
 COHORT = {
-    "zenjpeg": "0714703dfe94cb20f2bbd84b10a9aab5949782a6",
-    "ultrahdr-core": "a9e3eabc0884b03d2d0ef22627b1b41c03b09589",
-    "zenpng": "1dd8248fa6683d5c3e22eb946a97b1f93996371a",
-    "zenwebp": "3e55db7e5d303fad40ecb14ca396e021397d0230",
+    "zenjpeg": "0a2d8858a4aa4e13e06b9e9e4f512bf86df44388",
+    "garb": "457ff8b9153e9d675a39dc098052b2ffeb6206fa",
+    "linear-srgb": "ae83f19426737635fee3dd16f228681019f52585",
+    "hayro-syntax": "2ce50d0164878b8505e118f81dcb1d0367b26957",
+    "tiff": "10a3b6b2fa88eb5943525066a989ea9e64e644d5",
 }
 GRAPHS = [".", "zentiff/fuzz", "zenpdf/fuzz", "zensvg/fuzz", "zenjp2/fuzz", "zenexr/fuzz", "tools/exr-decode-bench"]
 

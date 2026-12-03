@@ -6,12 +6,11 @@ use std::io::Write as _;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use zencodec::plane::{AnyPlane, PlanarLayout, PlaneEncoding, PlaneRef, PlaneSpec};
+use zencodec::advanced::{NamedFactory, RegistrationId};
+use zencodec::plane::{PlanarLayout, PlaneFormat, PlaneView};
 use zencodec::storage::StorageBudget;
 use zencodec::time::{TimeBase, Timestamp};
-use zencodec::{
-    CodecSet, JobResources, NamedFactory, NoPulse, Pulse as _, RegistrationId, ResourceLimits,
-};
+use zencodec::{CodecSet, NoPulse, Pulse as _, ResourceLimits};
 use zencodec_media::container::{MuxHint, Muxer as _};
 use zencodec_media::frame::{
     ColorClaim, Frame, FrameGeometry, FrameInterpretation, FrameTiming, MapError, MappedPlanes,
@@ -21,10 +20,11 @@ use zencodec_media::registry::{
     VideoDecodeFactory, VideoDecodeNeeds, VideoDecodeRole, VideoEncodeFactory, VideoEncodeNeeds,
     VideoEncodeRole,
 };
+use zencodec_media::resources::JobResources;
 use zencodec_media::session::{CodecConfig, Receive, SendStatus};
 use zencodec_media::track::{CodecId, TrackInfo, VideoTrackInfo};
 use zenivf::IvfMuxer;
-use zenpixels::sample::{ChromaSiting, ChromaSubsampling, SampleEncoding};
+use zenpixels::sample::{ChromaSiting, ChromaSubsampling};
 use zenpixels::{Cicp, SampleType};
 use zenvp8::media::{Vp8DecodeFactory, Vp8EncodeFactory};
 
@@ -43,17 +43,21 @@ impl MappedPlanes for MappedOwned<'_> {
         3
     }
 
-    fn plane(&self, index: usize) -> Option<AnyPlane<'_>> {
-        let cw = self.0.w.div_ceil(2) as usize;
-        let ch = self.0.h.div_ceil(2) as usize;
-        let w = self.0.w as usize;
-        let h = self.0.h as usize;
-        match index {
-            0 => Some(AnyPlane::U8(PlaneRef::new(&self.0.y, w, h, w).ok()?)),
-            1 => Some(AnyPlane::U8(PlaneRef::new(&self.0.u, cw, ch, cw).ok()?)),
-            2 => Some(AnyPlane::U8(PlaneRef::new(&self.0.v, cw, ch, cw).ok()?)),
-            _ => None,
-        }
+    fn plane(&self, index: usize) -> Option<PlaneView<'_>> {
+        let (samples, format) = match index {
+            0 => (&self.0.y, PlaneFormat::new(PlaneRole::Y, SampleType::U8)),
+            1 => (
+                &self.0.u,
+                PlaneFormat::new(PlaneRole::Cb, SampleType::U8).with_subsampling_420(),
+            ),
+            2 => (
+                &self.0.v,
+                PlaneFormat::new(PlaneRole::Cr, SampleType::U8).with_subsampling_420(),
+            ),
+            _ => return None,
+        };
+        let (w, h) = format.plane_dimensions_for_frame(self.0.w, self.0.h);
+        PlaneView::from_samples(samples, w, h, format).ok()
     }
 }
 
@@ -81,13 +85,13 @@ fn make_frame(w: u32, h: u32, idx: u32, tb: TimeBase) -> Frame {
             v[(row * cw + col) as usize] = 16 + (((row * 9 + idx * 13) % 224) as u8);
         }
     }
-    let enc = SampleEncoding::new(SampleType::U8, 8, 0).unwrap();
-    let specs = vec![
-        PlaneSpec::new(PlaneRole::Luma, PlaneEncoding::Code(enc)),
-        PlaneSpec::new(PlaneRole::Cb, PlaneEncoding::Code(enc)),
-        PlaneSpec::new(PlaneRole::Cr, PlaneEncoding::Code(enc)),
+    let specs = [
+        PlaneFormat::new(PlaneRole::Y, SampleType::U8),
+        PlaneFormat::new(PlaneRole::Cb, SampleType::U8).with_subsampling_420(),
+        PlaneFormat::new(PlaneRole::Cr, SampleType::U8).with_subsampling_420(),
     ];
-    let layout = PlanarLayout::new(specs, ChromaSubsampling::Yuv420, ChromaSiting::Center).unwrap();
+    let layout =
+        PlanarLayout::new(&specs, ChromaSubsampling::Yuv420, ChromaSiting::Center).unwrap();
     let c = Cicp::new(6, 6, 6, false);
     let interp =
         Arc::new(
@@ -105,14 +109,13 @@ fn make_frame(w: u32, h: u32, idx: u32, tb: TimeBase) -> Frame {
 }
 
 fn extract_raw_yuv420(frame: &Frame) -> Vec<u8> {
-    let mapped = frame.picture().map().unwrap();
+    let mapped = frame.map().unwrap();
     let mut out = Vec::new();
     for i in 0..3 {
-        let AnyPlane::U8(p) = mapped.plane(i).unwrap() else {
-            panic!("expected U8 plane");
-        };
-        for row in p.rows() {
-            out.extend_from_slice(row);
+        let p = mapped.plane(i).unwrap();
+        assert_eq!(p.format().sample(), SampleType::U8);
+        for y in 0..p.height() {
+            out.extend_from_slice(p.row(y));
         }
     }
     out
@@ -300,12 +303,11 @@ fn vp8_codec_set_roundtrip_and_ffmpeg_zero_bit_oracle() {
         .factory
         .clone();
     // 2. Left-sited accepted layout must be refused (VP8 emits ChromaSiting::Unknown).
-    let enc8 = SampleEncoding::new(SampleType::U8, 8, 0).unwrap();
     let left_layout = PlanarLayout::new(
-        vec![
-            PlaneSpec::new(PlaneRole::Luma, PlaneEncoding::Code(enc8)),
-            PlaneSpec::new(PlaneRole::Cb, PlaneEncoding::Code(enc8)),
-            PlaneSpec::new(PlaneRole::Cr, PlaneEncoding::Code(enc8)),
+        &[
+            PlaneFormat::new(PlaneRole::Y, SampleType::U8),
+            PlaneFormat::new(PlaneRole::Cb, SampleType::U8).with_subsampling_420(),
+            PlaneFormat::new(PlaneRole::Cr, SampleType::U8).with_subsampling_420(),
         ],
         ChromaSubsampling::Yuv420,
         ChromaSiting::Left,
@@ -341,12 +343,11 @@ fn vp8_codec_set_roundtrip_and_ffmpeg_zero_bit_oracle() {
     );
     // 5. Encode quote must enforce the same 65,536-macroblock limit as Vp8Encoder::new
     //    (e.g. 4097x4096 => 257 * 256 = 65,792 MBs > 65,536).
-    let enc8_mb = SampleEncoding::new(SampleType::U8, 8, 0).unwrap();
     let mb_layout = PlanarLayout::new(
-        vec![
-            PlaneSpec::new(PlaneRole::Luma, PlaneEncoding::Code(enc8_mb)),
-            PlaneSpec::new(PlaneRole::Cb, PlaneEncoding::Code(enc8_mb)),
-            PlaneSpec::new(PlaneRole::Cr, PlaneEncoding::Code(enc8_mb)),
+        &[
+            PlaneFormat::new(PlaneRole::Y, SampleType::U8),
+            PlaneFormat::new(PlaneRole::Cb, SampleType::U8).with_subsampling_420(),
+            PlaneFormat::new(PlaneRole::Cr, SampleType::U8).with_subsampling_420(),
         ],
         ChromaSubsampling::Yuv420,
         ChromaSiting::Center,

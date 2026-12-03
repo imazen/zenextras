@@ -1180,7 +1180,7 @@ pub(crate) const fn pixel_spec(order: ChannelOrder, sample: SampleType) -> Pixel
             transfer: Transfer::Unknown,
             range: SignalRange::Full,
             alpha,
-            white: None,
+            diffuse_white: None,
         }
     } else {
         ColorSpace::Rgb {
@@ -1188,7 +1188,7 @@ pub(crate) const fn pixel_spec(order: ChannelOrder, sample: SampleType) -> Pixel
             transfer: Transfer::Unknown,
             range: SignalRange::Full,
             alpha,
-            white: None,
+            diffuse_white: None,
         }
     };
     PixelFormat::new_const(SampleLayout::new(sample, order), color)

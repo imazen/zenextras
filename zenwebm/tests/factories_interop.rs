@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use zencodec::source::SourceAccess;
 use zencodec::storage::StorageBudget;
 use zencodec::time::{FrameDuration, TimeBase, Timestamp};
-use zencodec::{JobResources, NoPulse, Pulse as _, ResourceLimits};
+use zencodec::{NoPulse, Pulse as _, ResourceLimits};
 use zencodec_media::container::{
     BoundedMuxer as _, DemuxEvent, Demuxer as _, DynMuxer as _, Input, MuxHint, Muxer as _,
     PacketWrite, SeekMode, SeekScope, SeekStatus, SeekTarget, SeekableDemuxer as _,
@@ -17,6 +17,7 @@ use zencodec_media::registry::{
     ContainerId, ContainerProbe, DemuxFactory as _, DemuxNeeds, MuxFactory as _, MuxNeeds,
     ProbeLimits,
 };
+use zencodec_media::resources::JobResources;
 use zencodec_media::session::SessionError;
 use zencodec_media::timeline::{EditSegment, TrackTiming};
 use zencodec_media::track::{CodecId, TrackInfo, VideoTrackInfo};

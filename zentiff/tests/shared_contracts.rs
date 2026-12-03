@@ -1,8 +1,9 @@
 #![cfg(feature = "zencodec")]
 use std::borrow::Cow;
-use zencodec::Metadata;
+use zencodec::color::{CicpEmission, ColorEmitFields, ColorEmitPolicy};
 use zencodec::decode::{Decode, DecodeJob, DecodePolicy, DecoderConfig};
 use zencodec::encode::{EncodeJob, EncodePolicy, EncoderConfig};
+use zencodec::{IccRetention, Metadata};
 use zenpixels::PixelView;
 use zentiff::codec::{TiffDecoderCodecConfig as D, TiffEncoderCodecConfig as E};
 #[test]
@@ -19,7 +20,13 @@ fn strided_fixture_policy_and_inventory_contracts() {
         .metadata();
     for (policy, accepted) in [
         (EncodePolicy::none(), true),
-        (EncodePolicy::strip_all(), true),
+        (
+            EncodePolicy::none().with_color(ColorEmitPolicy::Custom(ColorEmitFields::new(
+                IccRetention::Drop,
+                CicpEmission::Never,
+            ))),
+            true,
+        ),
         (EncodePolicy::none().with_strict(true), false),
     ] {
         zencodec_testkit::check_encode_policy_admission(

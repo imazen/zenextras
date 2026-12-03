@@ -93,16 +93,16 @@ pub type Result<T> = core::result::Result<T, PdfError>;
 // directly. `zencodec` is an optional dependency, so this impl (and the
 // bridge below) are gated on the feature.
 #[cfg(feature = "zencodec")]
-impl zencodec::CategorizedError for PdfError {
+impl zencodec::errors::CategorizedError for PdfError {
     fn codec_name(&self) -> Option<&'static str> {
         Some("zenpdf")
     }
 
     fn category(&self) -> zencodec::ErrorCategory {
-        use zencodec::{
-            ErrorCategory as C, ImageError as Img, InternalKind as Int, InvalidKind as Inv,
-            LimitKind as L, RequestError as Req, ResourceError as Res,
-            UnsupportedImageKind as UImg,
+        use zencodec::ErrorCategory as C;
+        use zencodec::errors::{
+            ImageError as Img, InternalKind as Int, InvalidKind as Inv, LimitKind as L,
+            RequestError as Req, ResourceError as Res, UnsupportedImageKind as UImg,
         };
         match self {
             // Corrupt / truncated bitstream — hayro doesn't structurally
@@ -158,7 +158,7 @@ impl zencodec::CategorizedError for PdfError {
 
             // The shared "output-sink" bucket — `ErrorCategory::Io`'s own docs
             // cover I/O *and* output-sink operations.
-            PdfError::Sink(_) => C::Io(zencodec::CodecIoKind::opaque()),
+            PdfError::Sink(_) => C::Io(zencodec::errors::CodecIoKind::opaque()),
         }
     }
 }
@@ -183,7 +183,8 @@ impl From<PdfError> for At<zencodec::CodecError> {
 #[cfg(all(test, feature = "zencodec"))]
 mod tests {
     use super::*;
-    use zencodec::{CategorizedError, ErrorCategory as C, ImageError as Img, LimitKind as L};
+    use zencodec::ErrorCategory as C;
+    use zencodec::errors::{CategorizedError, ImageError as Img, LimitKind as L};
 
     #[test]
     fn error_category_mapping() {
@@ -192,8 +193,8 @@ mod tests {
         assert_eq!(PdfError::Malformed.category(), C::Image(Img::Malformed));
         assert_eq!(
             PdfError::PageOutOfRange { index: 5, count: 1 }.category(),
-            C::Request(zencodec::RequestError::Invalid(
-                zencodec::InvalidKind::Parameters
+            C::Request(zencodec::errors::RequestError::Invalid(
+                zencodec::errors::InvalidKind::Parameters
             ))
         );
         assert_eq!(
@@ -202,8 +203,8 @@ mod tests {
                 height: 100
             }
             .category(),
-            C::Request(zencodec::RequestError::Invalid(
-                zencodec::InvalidKind::Parameters
+            C::Request(zencodec::errors::RequestError::Invalid(
+                zencodec::errors::InvalidKind::Parameters
             ))
         );
         assert_eq!(
@@ -212,8 +213,8 @@ mod tests {
         );
         assert_eq!(
             PdfError::InvalidRenderBounds { page: 0 }.category(),
-            C::Request(zencodec::RequestError::Invalid(
-                zencodec::InvalidKind::Parameters
+            C::Request(zencodec::errors::RequestError::Invalid(
+                zencodec::errors::InvalidKind::Parameters
             ))
         );
         assert_eq!(
@@ -222,7 +223,7 @@ mod tests {
                 limit: 5
             }
             .category(),
-            C::Resource(zencodec::ResourceError::Limits(L::Frames))
+            C::Resource(zencodec::errors::ResourceError::Limits(L::Frames))
         );
         assert_eq!(
             PdfError::PixelLimitExceeded {
@@ -230,7 +231,7 @@ mod tests {
                 limit: 4
             }
             .category(),
-            C::Resource(zencodec::ResourceError::Limits(L::Pixels))
+            C::Resource(zencodec::errors::ResourceError::Limits(L::Pixels))
         );
     }
 
@@ -241,7 +242,7 @@ mod tests {
         assert!(matches!(e, PdfError::Unsupported(_)));
         assert_eq!(
             e.category(),
-            C::Request(zencodec::RequestError::Unsupported(
+            C::Request(zencodec::errors::RequestError::Unsupported(
                 zencodec::UnsupportedOperation::RowLevelDecode
             ))
         );
@@ -254,14 +255,14 @@ mod tests {
         assert!(matches!(e, PdfError::LimitExceeded(_)));
         assert_eq!(
             e.category(),
-            C::Resource(zencodec::ResourceError::Limits(L::Pixels))
+            C::Resource(zencodec::errors::ResourceError::Limits(L::Pixels))
         );
     }
 
     #[test]
     fn sink_error_is_io_category() {
         let e = PdfError::Sink("boom".into());
-        assert_eq!(e.category(), C::Io(zencodec::CodecIoKind::opaque()));
+        assert_eq!(e.category(), C::Io(zencodec::errors::CodecIoKind::opaque()));
     }
 
     #[test]
@@ -270,7 +271,7 @@ mod tests {
         let e = PdfError::Buffer(BufferError::AllocationFailed.start_at());
         assert_eq!(
             e.category(),
-            C::Resource(zencodec::ResourceError::OutOfMemory)
+            C::Resource(zencodec::errors::ResourceError::OutOfMemory)
         );
     }
 
@@ -278,7 +279,10 @@ mod tests {
     fn buffer_other_failure_is_internal_bug() {
         use whereat::ErrorAtExt;
         let e = PdfError::Buffer(BufferError::InvalidDimensions.start_at());
-        assert_eq!(e.category(), C::Internal(zencodec::InternalKind::Bug));
+        assert_eq!(
+            e.category(),
+            C::Internal(zencodec::errors::InternalKind::Bug)
+        );
     }
 
     #[test]

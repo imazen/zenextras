@@ -7,9 +7,9 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use zencodec::Cicp;
 use zencodec::source::{NativeBound, SourceAccess};
 use zencodec::time::{FrameDuration, TimeBase, Timestamp};
-use zencodec::{Cicp, JobResources};
 use zencodec_media::container::{
     AccessPattern, DemuxEvent, DemuxProgress, Demuxer, DynDemuxer, Input, InputRequest, SeekMode,
     SeekOffer, SeekResult, SeekStatus, SeekTarget, SeekableDemuxer, erase_seekable_demuxer,
@@ -19,6 +19,7 @@ use zencodec_media::packet::{Discard, Packet, PacketAddition, PacketPayload, Ran
 use zencodec_media::registry::{
     ContainerId, ContainerProbe, DemuxFactory, DemuxNeeds, DemuxOffer, MediaError, ProbeLimits,
 };
+use zencodec_media::resources::JobResources;
 use zencodec_media::session::{SessionError, UnsupportedMedia};
 use zencodec_media::track::{AudioTrackInfo, ChannelOrder, TrackInfo, TrackKind, VideoTrackInfo};
 
@@ -845,7 +846,7 @@ impl WebmDemuxer {
 }
 
 fn alloc_refused(len: usize) -> MediaLimitExceeded {
-    MediaLimitExceeded::check(zencodec::LimitKind::Memory, len as u64, 0)
+    MediaLimitExceeded::check(zencodec::errors::LimitKind::Memory, len as u64, 0)
         .expect_err("a zero limit refuses any allocation")
 }
 

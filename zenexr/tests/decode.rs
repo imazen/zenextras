@@ -134,11 +134,13 @@ fn windows_chromaticities_and_luminance_metadata_are_retained() {
         (0.3127, 0.3290),
     )
     .unwrap();
-    assert!(matches!(decoded.pixels().format().color(), ColorSpace::RgbCustom {
+    assert!(
+        matches!(decoded.pixels().format().color(), ColorSpace::RgbCustom {
         primaries, ..
-    } if **primaries == expected));
+    } if **primaries == expected)
+    );
     assert_eq!(
-        decoded.pixels().format().color().white(),
+        decoded.pixels().format().color().diffuse_white(),
         Some(DiffuseWhite::new_or_panic(203.0))
     );
     // No exposure scaling, primary conversion, unpremultiplication or canvas padding.
@@ -372,7 +374,7 @@ fn ap0_chromaticities_keep_the_aces_matrix_and_sample_bits() {
     let ColorSpace::RgbCustom {
         primaries,
         transfer,
-        white,
+        diffuse_white,
         ..
     } = out.pixels().format().color()
     else {
@@ -380,7 +382,7 @@ fn ap0_chromaticities_keep_the_aces_matrix_and_sample_bits() {
     };
     let actual = **primaries;
     assert_eq!(*transfer, zenpixels::Transfer::Linear);
-    assert_eq!(*white, Some(DiffuseWhite::new_or_panic(203.0)));
+    assert_eq!(*diffuse_white, Some(DiffuseWhite::new_or_panic(203.0)));
     assert_eq!(actual, CustomPrimaries::ACES_AP0);
     let matrix = actual.rgb_to_xyz_f64().unwrap();
     // SMPTE ST 2065-1 AP0 to XYZ, with the ACES white point.

@@ -2,7 +2,7 @@
 #![doc = include_str!("../README.md")]
 
 /// Allocation helpers honoring a per-site fallibility preference (the
-/// crate-local mirror of `zencodec::AllocPreference`). zenpdf's raster is
+/// crate-local mirror of `zencodec::resources::AllocPreference`). zenpdf's raster is
 /// produced inside `hayro`, so there is no crate-owned untrusted render
 /// allocation to convert today; the module carries the boundary plumbing and
 /// the tested 3-mode helpers for parity with the sibling codecs. Gated behind

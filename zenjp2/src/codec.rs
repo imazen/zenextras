@@ -10,11 +10,11 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use whereat::At;
+use zencodec::decode::Unsupported;
 use zencodec::decode::{
-    Decode, DecodeCapabilities, DecodeJob, DecodeOutput, DecodePolicy, DecodeRowSink,
-    DecoderConfig, OutputInfo,
+    Decode, DecodeCapabilities, DecodeJob, DecodeOutput, DecodePolicy, DecoderConfig, OutputInfo,
 };
-use zencodec::{CodecError, ImageFormat, ImageInfo, ResourceLimits, SharedPulse, Unsupported};
+use zencodec::{CodecError, ImageFormat, ImageInfo, ResourceLimits, SharedPulse};
 use zenpixels::{
     AlphaMode, ChannelOrder, ColorOrigin, ColorSpace, IccColorSpace, PixelBuf, PixelFormat,
     SampleLayout, SampleType, Transfer,
@@ -32,14 +32,14 @@ use crate::error::Jp2Error;
 /// At<CodecError>` in `crate::error`.
 type CodecResult<T> = core::result::Result<T, At<CodecError>>;
 
-/// Lower the public zencodec [`AllocPreference`](zencodec::AllocPreference) onto
+/// Lower the public zencodec [`AllocPreference`](zencodec::resources::AllocPreference) onto
 /// the crate-internal [`AllocPref`], keeping the decode core free of any
 /// `zencodec` dependency. Any unrecognized (future, `#[non_exhaustive]`)
 /// variant maps to [`AllocPref::CodecDefault`] (existing behavior).
-fn alloc_pref_from_zencodec(pref: zencodec::AllocPreference) -> AllocPref {
+fn alloc_pref_from_zencodec(pref: zencodec::resources::AllocPreference) -> AllocPref {
     match pref {
-        zencodec::AllocPreference::Fallible => AllocPref::Fallible,
-        zencodec::AllocPreference::Infallible => AllocPref::Infallible,
+        zencodec::resources::AllocPreference::Fallible => AllocPref::Fallible,
+        zencodec::resources::AllocPreference::Infallible => AllocPref::Infallible,
         _ => AllocPref::CodecDefault,
     }
 }
@@ -67,7 +67,7 @@ static DECODE_DESCRIPTORS: &[PixelFormat] = &[
             transfer: Transfer::Srgb,
             range: zenpixels::SignalRange::Full,
             alpha: AlphaMode::Straight,
-            white: None,
+            diffuse_white: None,
         },
     ),
 ];
@@ -94,7 +94,7 @@ static JP2_DECODE_CAPS: DecodeCapabilities = DecodeCapabilities::new()
 #[derive(Debug, Clone, Copy)]
 struct Jp2SourceEncoding;
 
-impl zencodec::SourceEncodingDetails for Jp2SourceEncoding {
+impl zencodec::decode::SourceEncodingDetails for Jp2SourceEncoding {
     fn source_generic_quality(&self) -> Option<f32> {
         // Cannot determine quality from decoded JP2
         None
@@ -253,7 +253,7 @@ impl<'a> DecodeJob<'a> for Jp2DecodeJob {
         data: &[u8],
     ) -> core::result::Result<zencodec::inventory::Inventory, At<CodecError>> {
         use whereat::ErrorAtExt;
-        use zencodec::CategorizedError;
+        use zencodec::errors::CategorizedError;
         if let Some(limits) = &self.limits {
             limits
                 .check_input_size(data.len() as u64)
@@ -275,16 +275,8 @@ impl<'a> DecodeJob<'a> for Jp2DecodeJob {
         Ok(OutputInfo::full_decode(image.width(), image.height(), spec))
     }
 
-    fn push_decoder(
-        self,
-        data: Cow<'a, [u8]>,
-        sink: &mut dyn DecodeRowSink,
-        preferred: &[PixelFormat],
-    ) -> core::result::Result<OutputInfo, Self::Error> {
-        // JP2 doesn't support streaming — decode full image, then copy to sink.
-        zencodec::helpers::copy_decode_to_sink(self, data, sink, preferred, |e| {
-            Jp2Error::Sink(e).into()
-        })
+    fn wrap_sink_error(e: zencodec::decode::SinkError) -> Self::Error {
+        Jp2Error::Sink(e).into()
     }
 
     fn decoder(
@@ -678,7 +670,7 @@ fn check_pulse(stop: &dyn enough::Stop) -> core::result::Result<(), At<CodecErro
 }
 
 /// Check resource limits before decoding. Each cap maps to a distinct
-/// [`zencodec::LimitKind`] via the typed [`zencodec::LimitExceeded`] — these
+/// [`zencodec::errors::LimitKind`] via the typed [`zencodec::LimitExceeded`] — these
 /// previously collapsed into one untyped string (2026-07-13 caterr audit
 /// finding #2).
 fn check_limits(
@@ -831,7 +823,7 @@ mod tests {
     /// `crate::alloc_util`'s `alloc_zeroed_all_modes_equal_bytes`.
     #[test]
     fn alloc_pref_boundary_lowers_in_all_modes() {
-        use zencodec::AllocPreference;
+        use zencodec::resources::AllocPreference;
         for pref in [
             AllocPreference::CodecDefault,
             AllocPreference::Fallible,

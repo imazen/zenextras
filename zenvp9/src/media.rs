@@ -5,17 +5,16 @@ use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::string::String;
 use alloc::sync::Arc;
-use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
 use zencodec::encode::{Fidelity, LossyTarget};
 use zencodec::enough::Stop as _;
-use zencodec::plane::{AnyPlane, PlanarLayout, PlaneEncoding, PlaneRef, PlaneSpec};
+use zencodec::plane::{PlanarLayout, PlaneFormat, PlaneView};
 use zencodec::source::NativeBound;
 use zencodec::storage::{OwnedStorage, StorageBudget};
 use zencodec::time::{TimeBase, Timestamp};
-use zencodec::{JobResources, Pulse, SharedPulse, ThreadingPolicy};
+use zencodec::{Pulse, SharedPulse, ThreadingPolicy};
 use zencodec_media::frame::{
     ColorClaim, Frame, FrameGeometry, FrameInterpretation, FrameTiming, MapError, MappedPlanes,
     Picture, PlaneRole, Presentation,
@@ -25,6 +24,7 @@ use zencodec_media::registry::{
     LocalVideoDecoder, LocalVideoEncoder, MediaError, VideoDecodeFactory, VideoDecodeNeeds,
     VideoDecodePlan, VideoEncodeFactory, VideoEncodeNeeds, VideoEncodePlan,
 };
+use zencodec_media::resources::JobResources;
 use zencodec_media::session::{
     CodecConfig, DynVideoDecoder, DynVideoEncoder, ProtocolViolation, Receive, SendStatus,
     SessionError, UnsupportedMedia, VideoDecoder, VideoDecoderShim, VideoEncoder, VideoEncoderShim,
@@ -70,6 +70,11 @@ impl core::error::Error for Vp9SessionError {}
 
 type Res<T> = Result<T, SessionError<Vp9SessionError>>;
 
+struct Vp9Picture {
+    storage: Vp9PictureStorage,
+    layout: PlanarLayout,
+}
+
 enum Vp9PictureStorage {
     U8 {
         planes: [OwnedStorage<u8>; 3],
@@ -84,7 +89,7 @@ enum Vp9PictureStorage {
 }
 
 struct MappedVp9<'a> {
-    storage: &'a Vp9PictureStorage,
+    picture: &'a Vp9Picture,
 }
 
 impl MappedPlanes for MappedVp9<'_> {
@@ -92,19 +97,23 @@ impl MappedPlanes for MappedVp9<'_> {
         3
     }
 
-    fn plane(&self, index: usize) -> Option<AnyPlane<'_>> {
-        if index >= 3 {
-            return None;
-        }
-        match self.storage {
+    fn plane(&self, index: usize) -> Option<PlaneView<'_>> {
+        let format = *self.picture.layout.planes().get(index)?;
+        match &self.picture.storage {
             Vp9PictureStorage::U8 {
                 planes,
                 dims,
                 strides,
             } => {
                 let (w, h) = dims[index];
-                let p = PlaneRef::new(planes[index].as_slice(), w, h, strides[index]).ok()?;
-                Some(AnyPlane::U8(p))
+                PlaneView::from_samples_strided(
+                    planes[index].as_slice(),
+                    w as u32,
+                    h as u32,
+                    zencodec::plane::SampleStride::new(strides[index]),
+                    format,
+                )
+                .ok()
             }
             Vp9PictureStorage::U16 {
                 planes,
@@ -112,16 +121,22 @@ impl MappedPlanes for MappedVp9<'_> {
                 strides,
             } => {
                 let (w, h) = dims[index];
-                let p = PlaneRef::new(planes[index].as_slice(), w, h, strides[index]).ok()?;
-                Some(AnyPlane::U16(p))
+                PlaneView::from_samples_strided(
+                    planes[index].as_slice(),
+                    w as u32,
+                    h as u32,
+                    zencodec::plane::SampleStride::new(strides[index]),
+                    format,
+                )
+                .ok()
             }
         }
     }
 }
 
-impl Picture for Vp9PictureStorage {
+impl Picture for Vp9Picture {
     fn map(&self) -> Result<Box<dyn MappedPlanes + '_>, MapError> {
-        Ok(Box::new(MappedVp9 { storage: self }))
+        Ok(Box::new(MappedVp9 { picture: self }))
     }
 }
 
@@ -480,26 +495,8 @@ impl Vp9VideoDecoder {
                 return Err(SessionError::Unsupported(UnsupportedMedia::Codec));
             }
         }
-        let enc = match bit_depth {
-            8 => SampleEncoding::new(SampleType::U8, 8, 0),
-            10 => SampleEncoding::new(SampleType::U16, 10, 0),
-            _ => SampleEncoding::new(SampleType::U16, 12, 0),
-        }
-        .map_err(|_| SessionError::Codec(Vp9SessionError::InputMismatch))?;
-        let roles = if is_rgb {
-            // VP9 CS_RGB encodes planes in G, B, R order (VP9 spec §6.2.2).
-            [PlaneRole::Green, PlaneRole::Blue, PlaneRole::Red]
-        } else {
-            [PlaneRole::Luma, PlaneRole::Cb, PlaneRole::Cr]
-        };
-        let specs = vec![
-            PlaneSpec::new(roles[0], PlaneEncoding::Code(enc)),
-            PlaneSpec::new(roles[1], PlaneEncoding::Code(enc)),
-            PlaneSpec::new(roles[2], PlaneEncoding::Code(enc)),
-        ];
-        // VP9 bitstream carries no chroma sample siting flag; report Unknown truthfully.
-        let layout = PlanarLayout::new(specs, sub, ChromaSiting::Unknown)
-            .map_err(|_| SessionError::Codec(Vp9SessionError::Allocation))?;
+        let layout = vp9_layout(bit_depth, sub, is_rgb)
+            .ok_or(SessionError::Codec(Vp9SessionError::InputMismatch))?;
 
         let mut geom = FrameGeometry::full(w, h);
         if let Some(rs) = meta.and_then(|m| m.render_size)
@@ -528,7 +525,12 @@ impl Vp9VideoDecoder {
         let mut pres = Presentation::default();
         pres.keyframe = meta.is_some_and(|m| m.keyframe);
         pres.show_existing = meta.is_some_and(|m| m.show_existing);
-        Ok(Frame::new(Arc::new(storage), interp, timing, pres))
+        Ok(Frame::new(
+            Arc::new(Vp9Picture { storage, layout }),
+            interp,
+            timing,
+            pres,
+        ))
     }
 
     fn drain_decoder(&mut self, cfg: &CodecConfig, pulse: Option<&dyn Pulse>) -> Res<()> {
@@ -592,7 +594,7 @@ impl VideoDecoder for Vp9VideoDecoder {
         {
             return Err(SessionError::Limit(
                 zencodec_media::limits::MediaLimitExceeded::check(
-                    zencodec::LimitKind::InputSize,
+                    zencodec::errors::LimitKind::InputSize,
                     next_input_total,
                     cap,
                 )
@@ -799,12 +801,6 @@ fn vp9_possible_layouts(
 
     let mut out = Vec::new();
     for &bits in depths {
-        let st = if bits == 8 {
-            SampleType::U8
-        } else {
-            SampleType::U16
-        };
-        let enc = SampleEncoding::new(st, bits, 0).ok()?;
         for &sub in subs {
             let rgb_modes: &[bool] = if sub == ChromaSubsampling::Yuv444 {
                 match definite_rgb {
@@ -819,25 +815,36 @@ fn vp9_possible_layouts(
                 &[false]
             };
             for &is_rgb in rgb_modes {
-                let roles = if is_rgb {
-                    [PlaneRole::Green, PlaneRole::Blue, PlaneRole::Red]
-                } else {
-                    [PlaneRole::Luma, PlaneRole::Cb, PlaneRole::Cr]
-                };
-                let layout = PlanarLayout::new(
-                    roles
-                        .into_iter()
-                        .map(|r| PlaneSpec::new(r, PlaneEncoding::Code(enc)))
-                        .collect(),
-                    sub,
-                    ChromaSiting::Unknown,
-                )
-                .ok()?;
+                let layout = vp9_layout(bits, sub, is_rgb)?;
                 out.push(layout);
             }
         }
     }
     if out.is_empty() { None } else { Some(out) }
+}
+
+// VP9 CS_RGB stores G, B, R in that order. VP9 has no chroma siting
+// flag, and its high-depth planes store samples in the low bits of a u16.
+fn vp9_layout(bits: u8, sub: ChromaSubsampling, is_rgb: bool) -> Option<PlanarLayout> {
+    let (sample, packing) = if bits == 8 {
+        (SampleType::U8, zenpixels::BitPacking::Full)
+    } else {
+        (SampleType::U16, zenpixels::BitPacking::lsb(bits)?)
+    };
+    let (hx, vy) = sub.factors()?;
+    let mut planes = if is_rgb {
+        [PlaneRole::G, PlaneRole::B, PlaneRole::R].map(|role| PlaneFormat::new(role, sample))
+    } else {
+        [
+            PlaneFormat::new(PlaneRole::Y, sample),
+            PlaneFormat::new(PlaneRole::Cb, sample).with_subsampling(hx, vy),
+            PlaneFormat::new(PlaneRole::Cr, sample).with_subsampling(hx, vy),
+        ]
+    };
+    for plane in &mut planes {
+        *plane = plane.try_with_packing(packing).ok()?;
+    }
+    PlanarLayout::new(&planes, sub, ChromaSiting::Unknown).ok()
 }
 
 /// Shareable [`VideoDecodeFactory`] for VP9 streams backed by [`Vp9VideoDecoder`].
@@ -1102,7 +1109,12 @@ impl VideoEncoder for Vp9VideoEncoder {
             || geom.crop.width != self.width
             || geom.crop.height != self.height
             || interp.layout.subsampling() != ChromaSubsampling::Yuv420
-            || interp.layout.planes().len() != 3
+            || !interp
+                .layout
+                .roles()
+                .eq([PlaneRole::Y, PlaneRole::Cb, PlaneRole::Cr])
+            || interp.uniform_code_encoding()
+                != Some(SampleEncoding::new(SampleType::U8, 8, 0).expect("valid U8"))
         {
             return Err(SessionError::Codec(Vp9SessionError::InputMismatch));
         }
@@ -1121,32 +1133,16 @@ impl VideoEncoder for Vp9VideoEncoder {
         }
 
         let mapped = frame
-            .picture()
             .map()
             .map_err(|_| SessionError::Codec(Vp9SessionError::InputMismatch))?;
-        let (Some(AnyPlane::U8(yp)), Some(AnyPlane::U8(up)), Some(AnyPlane::U8(vp))) =
-            (mapped.plane(0), mapped.plane(1), mapped.plane(2))
+        let (Some(yp), Some(up), Some(vp)) = (mapped.plane(0), mapped.plane(1), mapped.plane(2))
         else {
             return Err(SessionError::Codec(Vp9SessionError::InputMismatch));
         };
-        if yp.width() != self.width as usize
-            || yp.height() != self.height as usize
-            || up.width() != self.width.div_ceil(2) as usize
-            || up.height() != self.height.div_ceil(2) as usize
-            || vp.width() != up.width()
-            || vp.height() != up.height()
-        {
-            return Err(SessionError::Codec(Vp9SessionError::InputMismatch));
-        }
-
         self.enc
             .push_frame(
-                [
-                    yp.strided_samples(),
-                    up.strided_samples(),
-                    vp.strided_samples(),
-                ],
-                [yp.stride(), up.stride(), vp.stride()],
+                [yp.data(), up.data(), vp.data()],
+                [yp.stride_bytes(), up.stride_bytes(), vp.stride_bytes()],
                 self.width,
                 self.height,
             )
@@ -1280,7 +1276,7 @@ impl Vp9EncodeFactory {
             return Err(MediaError::Unsupported(UnsupportedMedia::Codec));
         }
         if !interp.layout.planes().iter().map(|p| p.role()).eq([
-            PlaneRole::Luma,
+            PlaneRole::Y,
             PlaneRole::Cb,
             PlaneRole::Cr,
         ]) {
@@ -1288,7 +1284,7 @@ impl Vp9EncodeFactory {
         }
         let expected_enc = SampleEncoding::new(SampleType::U8, 8, 0).expect("valid U8");
         for plane in interp.layout.planes() {
-            if plane.encoding() != PlaneEncoding::Code(expected_enc) {
+            if plane.sample_encoding() != Some(expected_enc) {
                 return Err(MediaError::Unsupported(UnsupportedMedia::Codec));
             }
         }
@@ -1401,8 +1397,8 @@ impl VideoEncodeFactory for Vp9EncodeFactory {
 /// under `org.imazen.vp9.rusty_vp9`.
 pub fn register_vp9_codec_set(
     set: zencodec::CodecSet,
-) -> Result<zencodec::CodecSet, zencodec::RegistrationError> {
-    use zencodec::{NamedFactory, RegistrationId};
+) -> Result<zencodec::CodecSet, zencodec::advanced::RegistrationError> {
+    use zencodec::advanced::{NamedFactory, RegistrationId};
     use zencodec_media::registry::{VideoDecodeRole, VideoEncodeRole};
 
     let id = RegistrationId::new("org.imazen.vp9.rusty_vp9").expect("valid registration id");

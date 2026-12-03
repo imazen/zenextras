@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use whereat::At;
-use zencodec::decode::{DecodeCapabilities, DecodeOutput, DecodeRowSink, OutputInfo, SinkError};
+use zencodec::decode::{DecodeCapabilities, DecodeOutput, OutputInfo, SinkError};
 use zencodec::{CodecError, ImageFormat, ImageInfo, ResourceLimits, SharedPulse};
 use zenpixels::{PixelBuf, PixelFormat};
 
@@ -17,14 +17,14 @@ use crate::error::SvgError;
 use crate::format::{SVG_FORMAT_DEFINITION, svg_format};
 use crate::render::{FitMode, RenderOptions};
 
-/// Lower the public zencodec [`AllocPreference`](zencodec::AllocPreference) onto
+/// Lower the public zencodec [`AllocPreference`](zencodec::resources::AllocPreference) onto
 /// the crate-internal [`AllocPref`]. Any unrecognized (future,
 /// `#[non_exhaustive]`) variant maps to [`AllocPref::CodecDefault`] (existing
 /// behavior).
-fn alloc_pref_from_zencodec(pref: zencodec::AllocPreference) -> AllocPref {
+fn alloc_pref_from_zencodec(pref: zencodec::resources::AllocPreference) -> AllocPref {
     match pref {
-        zencodec::AllocPreference::Fallible => AllocPref::Fallible,
-        zencodec::AllocPreference::Infallible => AllocPref::Infallible,
+        zencodec::resources::AllocPreference::Fallible => AllocPref::Fallible,
+        zencodec::resources::AllocPreference::Infallible => AllocPref::Infallible,
         _ => AllocPref::CodecDefault,
     }
 }
@@ -220,8 +220,8 @@ impl SvgDecodeJob {
 impl<'a> zencodec::decode::DecodeJob<'a> for SvgDecodeJob {
     type Error = At<CodecError>;
     type Dec = SvgDecoder<'a>;
-    type StreamDec = zencodec::Unsupported<At<CodecError>>;
-    type AnimationFrameDec = zencodec::Unsupported<At<CodecError>>;
+    type StreamDec = zencodec::decode::Unsupported<At<CodecError>>;
+    type AnimationFrameDec = zencodec::decode::Unsupported<At<CodecError>>;
 
     fn with_pulse(mut self, pulse: SharedPulse) -> Self {
         self.pulse = pulse;
@@ -305,7 +305,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for SvgDecodeJob {
             Err(crate::inventory::InvError::Stopped(r)) => Err(SvgError::Stopped(r).into()),
             Err(crate::inventory::InvError::Parts(e)) => Err(CodecError::from_parts(
                 Some("zensvg"),
-                zencodec::CategorizedError::category(&e),
+                zencodec::errors::CategorizedError::category(&e),
                 Box::new(e),
             )
             .start_at()),
@@ -356,20 +356,15 @@ impl<'a> zencodec::decode::DecodeJob<'a> for SvgDecodeJob {
         })
     }
 
-    fn push_decoder(
-        self,
-        data: Cow<'a, [u8]>,
-        sink: &mut dyn DecodeRowSink,
-        preferred: &[PixelFormat],
-    ) -> Result<OutputInfo, Self::Error> {
-        zencodec::helpers::copy_decode_to_sink(self, data, sink, preferred, wrap_sink_error)
+    fn wrap_sink_error(e: zencodec::decode::SinkError) -> Self::Error {
+        wrap_sink_error(e)
     }
 
     fn streaming_decoder(
         self,
         _data: Cow<'a, [u8]>,
         _preferred: &[PixelFormat],
-    ) -> Result<zencodec::Unsupported<At<CodecError>>, At<CodecError>> {
+    ) -> Result<zencodec::decode::Unsupported<At<CodecError>>, At<CodecError>> {
         Err(SvgError::Unsupported(zencodec::UnsupportedOperation::RowLevelDecode).into())
     }
 
@@ -377,7 +372,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for SvgDecodeJob {
         self,
         _data: Cow<'a, [u8]>,
         _preferred: &[PixelFormat],
-    ) -> Result<zencodec::Unsupported<At<CodecError>>, At<CodecError>> {
+    ) -> Result<zencodec::decode::Unsupported<At<CodecError>>, At<CodecError>> {
         Err(SvgError::Unsupported(zencodec::UnsupportedOperation::AnimationDecode).into())
     }
 
@@ -467,8 +462,8 @@ impl zencodec::decode::Decode for SvgDecoder<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zencodec::AllocPreference;
     use zencodec::decode::{Decode, DecodeJob, DecoderConfig};
+    use zencodec::resources::AllocPreference;
 
     const SIMPLE_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30">
         <rect width="40" height="30" fill="red"/>

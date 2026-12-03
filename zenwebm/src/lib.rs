@@ -47,9 +47,9 @@ pub use mux::{BoundedWebmMuxer, MuxReport, WebmMuxFactory, WebmMuxer};
 /// under `org.imazen.webm.zenwebm`.
 pub fn register_webm_codec_set(
     set: zencodec::CodecSet,
-) -> Result<zencodec::CodecSet, zencodec::RegistrationError> {
+) -> Result<zencodec::CodecSet, zencodec::advanced::RegistrationError> {
     use alloc::sync::Arc;
-    use zencodec::{NamedFactory, RegistrationId};
+    use zencodec::advanced::{NamedFactory, RegistrationId};
     use zencodec_media::registry::{ContainerId, DemuxFactory, DemuxRole, MuxFactory, MuxRole};
 
     let id = RegistrationId::new("org.imazen.webm.zenwebm").expect("valid registration id");

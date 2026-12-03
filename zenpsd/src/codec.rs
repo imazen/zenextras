@@ -9,11 +9,11 @@ use alloc::borrow::Cow;
 use alloc::sync::Arc;
 
 use whereat::At;
+use zencodec::decode::Unsupported;
 use zencodec::decode::{
-    Decode, DecodeCapabilities, DecodeJob, DecodeOutput, DecodePolicy, DecodeRowSink,
-    DecoderConfig, OutputInfo,
+    Decode, DecodeCapabilities, DecodeJob, DecodeOutput, DecodePolicy, DecoderConfig, OutputInfo,
 };
-use zencodec::{CodecError, ImageFormat, ImageInfo, ResourceLimits, SharedPulse, Unsupported};
+use zencodec::{CodecError, ImageFormat, ImageInfo, ResourceLimits, SharedPulse};
 use zenpixels::PixelFormat;
 
 use crate::alloc_util::AllocPref;
@@ -23,10 +23,10 @@ use crate::parser::{self, PsdHeader, PsdInfo};
 
 type CodecResult<T> = core::result::Result<T, At<CodecError>>;
 
-fn alloc_pref_from_zencodec(pref: zencodec::AllocPreference) -> AllocPref {
+fn alloc_pref_from_zencodec(pref: zencodec::resources::AllocPreference) -> AllocPref {
     match pref {
-        zencodec::AllocPreference::Fallible => AllocPref::Fallible,
-        zencodec::AllocPreference::Infallible => AllocPref::Infallible,
+        zencodec::resources::AllocPreference::Fallible => AllocPref::Fallible,
+        zencodec::resources::AllocPreference::Infallible => AllocPref::Infallible,
         _ => AllocPref::CodecDefault,
     }
 }
@@ -48,7 +48,7 @@ static DECODE_DESCRIPTORS: &[PixelFormat] = &[
             transfer: zenpixels::Transfer::Srgb,
             range: zenpixels::SignalRange::Full,
             alpha: zenpixels::AlphaMode::Straight,
-            white: None,
+            diffuse_white: None,
         },
     ),
     PixelFormat::RGBF32_LINEAR,
@@ -75,7 +75,7 @@ static PSD_DECODE_CAPS: DecodeCapabilities = DecodeCapabilities::new()
 #[derive(Debug, Clone, Copy)]
 struct PsdSourceEncoding;
 
-impl zencodec::SourceEncodingDetails for PsdSourceEncoding {
+impl zencodec::decode::SourceEncodingDetails for PsdSourceEncoding {
     fn source_generic_quality(&self) -> Option<f32> {
         None
     }
@@ -223,7 +223,7 @@ impl<'a> DecodeJob<'a> for PsdDecodeJob {
     #[cfg(feature = "inventory")]
     fn inventory(&self, data: &[u8]) -> CodecResult<zencodec::inventory::Inventory> {
         use whereat::ErrorAtExt;
-        use zencodec::CategorizedError;
+        use zencodec::errors::CategorizedError;
         if let Some(ref limits) = self.limits {
             limits
                 .check_input_size(data.len() as u64)
@@ -267,15 +267,8 @@ impl<'a> DecodeJob<'a> for PsdDecodeJob {
         ))
     }
 
-    fn push_decoder(
-        self,
-        data: Cow<'a, [u8]>,
-        sink: &mut dyn DecodeRowSink,
-        preferred: &[PixelFormat],
-    ) -> CodecResult<OutputInfo> {
-        zencodec::helpers::copy_decode_to_sink(self, data, sink, preferred, |e| {
-            PsdError::Sink(e).into()
-        })
+    fn wrap_sink_error(e: zencodec::decode::SinkError) -> Self::Error {
+        PsdError::Sink(e).into()
     }
 
     fn decoder(self, data: Cow<'a, [u8]>, _preferred: &[PixelFormat]) -> CodecResult<Self::Dec> {

@@ -683,7 +683,10 @@ fn encoder_output_passes_check_inventory() {
                 );
                 let job = config.job();
                 let job = if with_meta {
-                    job.with_unfiltered_metadata(meta.filtered(&MetadataPolicy::PreserveExact))
+                    job.with_unfiltered_metadata(zenmeta::metadata::filter(
+                        &meta,
+                        &MetadataPolicy::PreserveExact,
+                    ))
                 } else {
                     job
                 };
@@ -2647,7 +2650,8 @@ fn wide_pointer_arrays_are_read_only_as_far_as_the_ifd_cap() {
 #[test]
 fn configured_limits_and_cancellation_survive_dispatch() {
     use zencodec::decode::DynDecoderConfig;
-    use zencodec::{CategorizedError, CodecErrorExt, ErrorCategory, LimitExceeded, ResourceLimits};
+    use zencodec::errors::CategorizedError;
+    use zencodec::{CodecErrorExt, ErrorCategory, LimitExceeded, ResourceLimits};
     let data = every_unit_fixture();
     let config = TiffDecoderCodecConfig::new();
     let limits = ResourceLimits::none().with_max_input_bytes(1);
@@ -2694,7 +2698,8 @@ fn configured_limits_and_cancellation_survive_dispatch() {
 #[test]
 fn mid_walk_cancellation_preserves_the_first_reason() {
     use core::sync::atomic::{AtomicUsize, Ordering};
-    use zencodec::{CategorizedError, ErrorCategory};
+    use zencodec::ErrorCategory;
+    use zencodec::errors::CategorizedError;
     struct StopOnce(AtomicUsize);
     impl enough::Stop for StopOnce {
         fn check(&self) -> Result<(), enough::StopReason> {
