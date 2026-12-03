@@ -252,7 +252,10 @@ fn non_srgb_icc_is_active_on_unchanged_rgb_codes() {
     assert!(matches!(&raster.format().color(),
         ColorSpace::Icc { profile: active, color_channels: 3, alpha: zenpixels::AlphaMode::None, .. }
         if active.as_ref() == profile));
-    assert_eq!(raster.origin().unwrap().icc().map(AsRef::as_ref), Some(profile));
+    assert_eq!(
+        raster.origin().unwrap().icc().map(AsRef::as_ref),
+        Some(profile)
+    );
     assert_eq!(
         out.info().source_color.icc_profile.as_deref(),
         Some(profile)
