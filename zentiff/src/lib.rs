@@ -15,7 +15,7 @@
 //! println!("{}x{}", output.info.width, output.info.height);
 //!
 //! // Encode
-//! let encoded = encode(&output.pixels.as_slice(), &TiffEncodeConfig::default(), &Unstoppable)?;
+//! let encoded = encode(&output.pixels.as_view(), &TiffEncodeConfig::default(), &Unstoppable)?;
 //! # Ok::<(), whereat::At<zentiff::TiffError>>(())
 //! ```
 //!
@@ -49,7 +49,7 @@ extern crate std;
 whereat::define_at_crate_info!();
 
 /// Allocation helpers honoring a per-site fallibility preference (the
-/// crate-local mirror of `zencodec::AllocPreference`).
+/// crate-local mirror of `zencodec::resources::AllocPreference`).
 mod alloc_util;
 #[cfg(feature = "zencodec")]
 pub mod codec;

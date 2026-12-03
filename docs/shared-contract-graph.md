@@ -1,9 +1,10 @@
 # Shared contract dependency graph
 
 The workspace and standalone fuzz manifests use registry requirements for the
-shared interfaces. Their root patches select zencodec `f02a17ec` (the verified
-main merge) and the paired zenpixels/zenpixels-convert `283655c5`. TIFF, IVF and
-WebM no longer carry direct git edges to a different zencodec family.
+shared interfaces. The root patches select zencodec and zencodec-testkit 0.2.0
+and the 0.1.0 companions at `41b79995`, plus zenpixels and zenpixels-convert
+0.5.0 at `08f3753f`. The TIFF JPEG backend shares these contracts through
+zenjpeg at `0a2d8858`.
 
 A downstream application must provide its own patches while these versions are
 unpublished. Dependency-root patches do not propagate. This includes the chosen
@@ -12,11 +13,10 @@ only the interface patches does not select the native forks.
 
 Run `just contract-graphs RECEIPTS` from an isolated export outside inherited
 workspace path overrides. It preserves full metadata and before/after locks,
-checks the root and all five standalone fuzz graphs, and rejects duplicate or
-unexpected core/pixel sources. The paired pixel packages are explicitly unlocked
-because the existing lock retained registry 0.2.16 after the core floor advanced
-to 0.2.17. Existing unrelated selections are retained; the paired conversion
-crate itself advances lz4_flex from 0.13.1 to its required 0.14.0.
+checks the root, all five standalone fuzz graphs and the EXR benchmark tool,
+and rejects duplicates or unexpected dependency sources.
+
+## October 28 qualification
 
 The old TIFF CICP-only P3 control expected the compact `DISPLAY_P3_V4` constant.
 The current `icc-db` synthesizer deliberately emits a canonical CICP-tagged

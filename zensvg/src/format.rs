@@ -55,7 +55,8 @@ fn contains_svg_tag(data: &[u8]) -> bool {
 pub use self::codec_format::*;
 
 mod codec_format {
-    use zencodec::{ImageFormat, ImageFormatDefinition};
+    use zencodec::ImageFormat;
+    use zencodec::advanced::ImageFormatDefinition;
 
     /// The SVG format definition for zencodec registration.
     pub static SVG_FORMAT_DEFINITION: ImageFormatDefinition = ImageFormatDefinition::new(

@@ -5,7 +5,7 @@ use alloc::string::String;
 /// Errors from TIFF encode/decode operations.
 ///
 /// Each variant maps to exactly one coarse [`zencodec::ErrorCategory`] (see the
-/// [`CategorizedError`](zencodec::CategorizedError) impl, `zencodec`-gated) so
+/// [`CategorizedError`](zencodec::errors::CategorizedError) impl, `zencodec`-gated) so
 /// consumers can route on the category — HTTP status, retry policy, logging —
 /// without matching this enum directly.
 #[derive(Debug, thiserror::Error)]
@@ -17,7 +17,7 @@ pub enum TiffError {
     /// [`ErrorCategory::Image`]`(`[`ImageError::Malformed`]`)`.
     ///
     /// [`ErrorCategory::Image`]: zencodec::ErrorCategory::Image
-    /// [`ImageError::Malformed`]: zencodec::ImageError::Malformed
+    /// [`ImageError::Malformed`]: zencodec::errors::ImageError::Malformed
     #[error("TIFF decode error: {0}")]
     Decode(String),
 
@@ -26,7 +26,7 @@ pub enum TiffError {
     /// [`ErrorCategory::Internal`]`(`[`InternalKind::Dependency`]`)`.
     ///
     /// [`ErrorCategory::Internal`]: zencodec::ErrorCategory::Internal
-    /// [`InternalKind::Dependency`]: zencodec::InternalKind::Dependency
+    /// [`InternalKind::Dependency`]: zencodec::errors::InternalKind::Dependency
     #[error("TIFF encode error: {0}")]
     Encode(String),
 
@@ -38,7 +38,7 @@ pub enum TiffError {
     /// [`ErrorCategory::Image`]`(`[`ImageError::UnexpectedEof`]`)`.
     ///
     /// [`ErrorCategory::Image`]: zencodec::ErrorCategory::Image
-    /// [`ImageError::UnexpectedEof`]: zencodec::ImageError::UnexpectedEof
+    /// [`ImageError::UnexpectedEof`]: zencodec::errors::ImageError::UnexpectedEof
     #[error("unexpected end of TIFF data: {0}")]
     Truncated(String),
 
@@ -48,8 +48,8 @@ pub enum TiffError {
     /// Maps to [`ErrorCategory::Request`]`(`[`RequestError::Invalid`]`(`[`InvalidKind::Parameters`]`))`.
     ///
     /// [`ErrorCategory::Request`]: zencodec::ErrorCategory::Request
-    /// [`RequestError::Invalid`]: zencodec::RequestError::Invalid
-    /// [`InvalidKind::Parameters`]: zencodec::InvalidKind::Parameters
+    /// [`RequestError::Invalid`]: zencodec::errors::RequestError::Invalid
+    /// [`InvalidKind::Parameters`]: zencodec::errors::InvalidKind::Parameters
     #[error("invalid input: {0}")]
     InvalidInput(String),
 
@@ -61,8 +61,8 @@ pub enum TiffError {
     /// [`ErrorCategory::Image`]`(`[`ImageError::Unsupported`]`(`[`UnsupportedImageKind::Feature`]`))`.
     ///
     /// [`ErrorCategory::Image`]: zencodec::ErrorCategory::Image
-    /// [`ImageError::Unsupported`]: zencodec::ImageError::Unsupported
-    /// [`UnsupportedImageKind::Feature`]: zencodec::UnsupportedImageKind::Feature
+    /// [`ImageError::Unsupported`]: zencodec::errors::ImageError::Unsupported
+    /// [`UnsupportedImageKind::Feature`]: zencodec::errors::UnsupportedImageKind::Feature
     #[error("unsupported TIFF feature: {0}")]
     UnsupportedFeature(String),
 
@@ -74,7 +74,7 @@ pub enum TiffError {
     /// [`ErrorCategory::Request`]`(`[`RequestError::Unsupported`]`(_))`).
     ///
     /// [`ErrorCategory::Request`]: zencodec::ErrorCategory::Request
-    /// [`RequestError::Unsupported`]: zencodec::RequestError::Unsupported
+    /// [`RequestError::Unsupported`]: zencodec::errors::RequestError::Unsupported
     #[cfg(feature = "zencodec")]
     #[error("unsupported operation: {0}")]
     Unsupported(#[source] zencodec::UnsupportedOperation),
@@ -88,7 +88,7 @@ pub enum TiffError {
     /// [`ErrorCategory::Image`]`(`[`ImageError::Malformed`]`)`.
     ///
     /// [`ErrorCategory::Image`]: zencodec::ErrorCategory::Image
-    /// [`ImageError::Malformed`]: zencodec::ImageError::Malformed
+    /// [`ImageError::Malformed`]: zencodec::errors::ImageError::Malformed
     #[error(
         "integer size overflow: a TIFF-declared value does not fit the platform's numeric range"
     )]
@@ -102,24 +102,24 @@ pub enum TiffError {
     /// Also used, more coarsely, for zentiff's own native (zencodec-independent)
     /// `TiffDecodeConfig` cap checks (`max_width`/`max_height`/`max_pixels`/
     /// `max_memory_bytes`) — those are genuinely a configured-limit rejection
-    /// rather than an allocation failure, but carry no [`LimitKind`](zencodec::LimitKind)
+    /// rather than an allocation failure, but carry no [`LimitKind`](zencodec::errors::LimitKind)
     /// here since the decode core stays free of a `zencodec` dependency (see
     /// [`Limit`](Self::Limit) for the `zencodec`-gated, precisely-kinded form
     /// used by the `codec` module's `ResourceLimits` enforcement). Known
     /// imprecision, not fixed in this pass.
     ///
     /// [`ErrorCategory::Resource`]: zencodec::ErrorCategory::Resource
-    /// [`ResourceError::OutOfMemory`]: zencodec::ResourceError::OutOfMemory
+    /// [`ResourceError::OutOfMemory`]: zencodec::errors::ResourceError::OutOfMemory
     #[error("limit exceeded: {0}")]
     LimitExceeded(String),
 
     /// A configured [`zencodec::ResourceLimits`] cap was exceeded. Wraps the
-    /// typed [`zencodec::LimitExceeded`] so the [`LimitKind`](zencodec::LimitKind)
+    /// typed [`zencodec::LimitExceeded`] so the [`LimitKind`](zencodec::errors::LimitKind)
     /// is preserved; delegates its category to
     /// [`ErrorCategory::Resource`]`(`[`ResourceError::Limits`]`(kind))`.
     ///
     /// [`ErrorCategory::Resource`]: zencodec::ErrorCategory::Resource
-    /// [`ResourceError::Limits`]: zencodec::ResourceError::Limits
+    /// [`ResourceError::Limits`]: zencodec::errors::ResourceError::Limits
     #[cfg(feature = "zencodec")]
     #[error("resource limit exceeded: {0}")]
     Limit(#[source] zencodec::LimitExceeded),
@@ -135,7 +135,7 @@ pub enum TiffError {
 
     /// I/O error (not a truncation — see [`Truncated`](Self::Truncated) for
     /// `UnexpectedEof`). Maps to [`ErrorCategory::Io`] carrying the
-    /// [`std::io::ErrorKind`] via [`CodecIoKind`](zencodec::CodecIoKind).
+    /// [`std::io::ErrorKind`] via [`CodecIoKind`](zencodec::errors::CodecIoKind).
     ///
     /// [`ErrorCategory::Io`]: zencodec::ErrorCategory::Io
     #[error("I/O error: {0}")]
@@ -146,8 +146,8 @@ pub enum TiffError {
     /// [`ErrorCategory::Request`]`(`[`RequestError::Invalid`]`(`[`InvalidKind::Buffer`]`))`.
     ///
     /// [`ErrorCategory::Request`]: zencodec::ErrorCategory::Request
-    /// [`RequestError::Invalid`]: zencodec::RequestError::Invalid
-    /// [`InvalidKind::Buffer`]: zencodec::InvalidKind::Buffer
+    /// [`RequestError::Invalid`]: zencodec::errors::RequestError::Invalid
+    /// [`InvalidKind::Buffer`]: zencodec::errors::InvalidKind::Buffer
     #[error("buffer error: {0}")]
     Buffer(zenpixels::BufferError),
 }
@@ -225,14 +225,15 @@ pub type Result<T> = core::result::Result<T, whereat::At<TiffError>>;
 // enum. `zencodec` is optional for zentiff (the decode/encode core stays
 // dependency-free), so this impl is gated on the feature.
 #[cfg(feature = "zencodec")]
-impl zencodec::CategorizedError for TiffError {
+impl zencodec::errors::CategorizedError for TiffError {
     fn codec_name(&self) -> Option<&'static str> {
         Some("zentiff")
     }
 
     fn category(&self) -> zencodec::ErrorCategory {
-        use zencodec::{
-            ErrorCategory as C, ImageError, InternalKind, InvalidKind, RequestError, ResourceError,
+        use zencodec::ErrorCategory as C;
+        use zencodec::errors::{
+            ImageError, InternalKind, InvalidKind, RequestError, ResourceError,
         };
 
         match self {
@@ -253,7 +254,7 @@ impl zencodec::CategorizedError for TiffError {
 
             // A valid TIFF feature we don't implement.
             TiffError::UnsupportedFeature(_) => C::Image(ImageError::Unsupported(
-                zencodec::UnsupportedImageKind::Feature,
+                zencodec::errors::UnsupportedImageKind::Feature,
             )),
 
             // Delegate to the wrapped zencodec cause types — they carry their
@@ -273,7 +274,7 @@ impl zencodec::CategorizedError for TiffError {
             TiffError::Stopped(reason) => reason.category(),
 
             // I/O failure (not a truncation — see `Truncated`).
-            TiffError::Io(io) => C::Io(zencodec::CodecIoKind::from(io)),
+            TiffError::Io(io) => C::Io(zencodec::errors::CodecIoKind::from(io)),
 
             // Caller-supplied pixel buffer has the wrong geometry.
             TiffError::Buffer(_) => C::Request(RequestError::Invalid(InvalidKind::Buffer)),
@@ -285,9 +286,9 @@ impl zencodec::CategorizedError for TiffError {
 mod category_tests {
     use super::*;
     use whereat::{At, at};
-    use zencodec::{
-        CategorizedError, ErrorCategory as C, ImageError, InternalKind, InvalidKind, RequestError,
-        ResourceError,
+    use zencodec::ErrorCategory as C;
+    use zencodec::errors::{
+        CategorizedError, ImageError, InternalKind, InvalidKind, RequestError, ResourceError,
     };
 
     #[test]
@@ -316,7 +317,7 @@ mod category_tests {
         assert_eq!(
             TiffError::UnsupportedFeature("x".into()).category(),
             C::Image(ImageError::Unsupported(
-                zencodec::UnsupportedImageKind::Feature
+                zencodec::errors::UnsupportedImageKind::Feature
             ))
         );
         assert_eq!(
@@ -353,7 +354,7 @@ mod category_tests {
         assert_eq!(e.category(), limit.category());
         assert_eq!(
             e.category(),
-            C::Resource(ResourceError::Limits(zencodec::LimitKind::Memory))
+            C::Resource(ResourceError::Limits(zencodec::errors::LimitKind::Memory))
         );
     }
 

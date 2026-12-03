@@ -21,7 +21,7 @@
 //! for two reasons:
 //!
 //! * **Boundary symmetry** — the [`zencodec_impl`](crate::zencodec_impl) module
-//!   lowers `zencodec::AllocPreference` into the crate-local [`AllocPref`] at
+//!   lowers `zencodec::resources::AllocPreference` into the crate-local [`AllocPref`] at
 //!   the decode boundary and threads it onto the internal decoder, so the
 //!   plumbing matches the sibling codecs (zentiff, zenpng) even though zenpdf
 //!   has no site to apply it to today. If a future zenpdf-owned buffer is added
@@ -33,7 +33,7 @@
 //!   are identical across the ecosystem.
 //!
 //! [`AllocPref`] is the crate-local mirror of
-//! [`zencodec::AllocPreference`](https://docs.rs/zencodec): a **3-mode,
+//! [`zencodec::resources::AllocPreference`](https://docs.rs/zencodec): a **3-mode,
 //! per-site override** of each site's default. `Fallible` / `Infallible` force
 //! one path everywhere; `CodecDefault` keeps each site's own default. The
 //! helpers take the caller's preference *and* the site default and resolve them
@@ -63,7 +63,7 @@ fn oom(bytes: u64) -> PdfError {
 
 /// Per-site allocation fallibility preference.
 ///
-/// Crate-local mirror of `zencodec::AllocPreference` so the render core stays
+/// Crate-local mirror of `zencodec::resources::AllocPreference` so the render core stays
 /// decoupled from the `zencodec` types. The
 /// [`zencodec_impl`](crate::zencodec_impl) module converts between the two at
 /// the `zencodec` decode boundary. Default is

@@ -10,7 +10,8 @@ pub use self::codec_format::*;
 
 #[cfg(feature = "zencodec")]
 mod codec_format {
-    use zencodec::{ImageFormat, ImageFormatDefinition};
+    use zencodec::ImageFormat;
+    use zencodec::advanced::ImageFormatDefinition;
 
     /// The PSD/PSB format definition for `zencodec` registration.
     pub static PSD_FORMAT_DEFINITION: ImageFormatDefinition = ImageFormatDefinition::new(

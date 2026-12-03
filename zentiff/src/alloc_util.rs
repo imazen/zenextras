@@ -13,9 +13,9 @@
 //!   `infallible` default so a site can opt into the single faster allocation.
 //!
 //! [`AllocPref`] is the crate-local mirror of
-//! [`zencodec::AllocPreference`](https://docs.rs/zencodec): a **3-mode,
+//! [`zencodec::resources::AllocPreference`](https://docs.rs/zencodec): a **3-mode,
 //! per-site override** of each site's default. The `codec` module (gated under
-//! the `zencodec` feature) lowers `zencodec::AllocPreference` into this enum at
+//! the `zencodec` feature) lowers `zencodec::resources::AllocPreference` into this enum at
 //! the decode boundary, keeping the decode core free of any `zencodec`
 //! dependency. `Fallible` / `Infallible` force one path everywhere;
 //! `CodecDefault` keeps each site's own default. The helpers therefore take the
@@ -31,7 +31,7 @@ use crate::error::TiffError;
 
 /// Per-site allocation fallibility preference.
 ///
-/// Crate-local mirror of `zencodec::AllocPreference` so the decode core stays
+/// Crate-local mirror of `zencodec::resources::AllocPreference` so the decode core stays
 /// feature-agnostic. The `codec` module converts between the two at the
 /// `zencodec` decode boundary. Default is [`CodecDefault`](Self::CodecDefault),
 /// which preserves each site's own default and therefore existing behavior.

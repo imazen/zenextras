@@ -8,16 +8,16 @@ pub type Result<T> = core::result::Result<T, whereat::At<Jp2Error>>;
 /// Errors that can occur during JPEG 2000 decoding.
 ///
 /// Each variant maps to exactly one coarse [`zencodec::ErrorCategory`] (see the
-/// [`CategorizedError`](zencodec::CategorizedError) impl) so consumers can route
+/// [`CategorizedError`](zencodec::errors::CategorizedError) impl) so consumers can route
 /// on the category — HTTP status, retry policy, logging — without matching this
 /// enum directly.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Jp2Error {
     /// `hayro_jpeg2000` failed to parse the JP2 container or J2K codestream.
-    /// Maps to [`ImageError::Malformed`](zencodec::ImageError::Malformed),
-    /// [`ImageError::UnexpectedEof`](zencodec::ImageError::UnexpectedEof), or
-    /// [`ImageError::Unsupported`](zencodec::ImageError::Unsupported) depending
+    /// Maps to [`ImageError::Malformed`](zencodec::errors::ImageError::Malformed),
+    /// [`ImageError::UnexpectedEof`](zencodec::errors::ImageError::UnexpectedEof), or
+    /// [`ImageError::Unsupported`](zencodec::errors::ImageError::Unsupported) depending
     /// on the specific hayro error — see the `CategorizedError` impl below.
     #[error("JPEG 2000 decode error: {0}")]
     Decode(#[from] hayro_jpeg2000::error::DecodeError),
@@ -25,14 +25,14 @@ pub enum Jp2Error {
     /// hayro decoded successfully but the returned pixel bytes don't fit its
     /// own declared width/height/format — an invariant violation in this
     /// crate's glue code, not a fault of the input bytes or the caller. Maps
-    /// to [`InternalKind::Bug`](zencodec::InternalKind::Bug).
+    /// to [`InternalKind::Bug`](zencodec::errors::InternalKind::Bug).
     #[error("pixel buffer error: {0}")]
     PixelBuffer(String),
 
     /// A fallible allocation failed (out-of-memory on an untrusted-sized
     /// buffer). Always available (no `zencodec` feature required) since
-    /// [`crate::alloc_util`]'s helpers are feature-agnostic. Maps to
-    /// [`ResourceError::OutOfMemory`](zencodec::ResourceError::OutOfMemory).
+    /// `crate::alloc_util`'s helpers are feature-agnostic. Maps to
+    /// [`ResourceError::OutOfMemory`](zencodec::errors::ResourceError::OutOfMemory).
     #[error("out of memory: {0}")]
     OutOfMemory(String),
 
@@ -45,7 +45,7 @@ pub enum Jp2Error {
 
     /// A [`zencodec::ResourceLimits`] cap was exceeded. Delegates its category
     /// to the wrapped [`zencodec::LimitExceeded`] (preserves the
-    /// [`LimitKind`](zencodec::LimitKind)).
+    /// [`LimitKind`](zencodec::errors::LimitKind)).
     #[cfg(feature = "zencodec")]
     #[error("{0}")]
     Limit(#[from] zencodec::LimitExceeded),
@@ -62,16 +62,16 @@ pub enum Jp2Error {
 // reshape). Maps every `Jp2Error` variant to exactly one category so
 // consumers can route on it without naming this enum.
 #[cfg(feature = "zencodec")]
-impl zencodec::CategorizedError for Jp2Error {
+impl zencodec::errors::CategorizedError for Jp2Error {
     fn codec_name(&self) -> Option<&'static str> {
         Some("zenjp2")
     }
 
     fn category(&self) -> zencodec::ErrorCategory {
         use hayro_jpeg2000::error::{DecodeError as H, DecodingError, FormatError, MarkerError};
-        use zencodec::{
-            ErrorCategory as C, ImageError as I, InternalKind, ResourceError,
-            UnsupportedImageKind as U,
+        use zencodec::ErrorCategory as C;
+        use zencodec::errors::{
+            ImageError as I, InternalKind, ResourceError, UnsupportedImageKind as U,
         };
 
         match self {
@@ -101,7 +101,7 @@ impl zencodec::CategorizedError for Jp2Error {
             Jp2Error::OutOfMemory(_) => C::Resource(ResourceError::OutOfMemory),
             Jp2Error::UnsupportedOperation(op) => op.category(),
             Jp2Error::Limit(limit) => limit.category(),
-            Jp2Error::Sink(_) => C::Io(zencodec::CodecIoKind::opaque()),
+            Jp2Error::Sink(_) => C::Io(zencodec::errors::CodecIoKind::opaque()),
         }
     }
 }
@@ -109,9 +109,9 @@ impl zencodec::CategorizedError for Jp2Error {
 /// Bridge a bare [`Jp2Error`] into the shared
 /// [`CodecError`](zencodec::CodecError) envelope (Pattern B).
 ///
-/// `.start_at()` begins the location trace; [`CodecError::of`] then reads the
-/// [`category`](zencodec::CategorizedError::category) *and* the
-/// [`codec_name`](zencodec::CategorizedError::codec_name) from the value, keeping
+/// `.start_at()` begins the location trace; [`zencodec::CodecError::of`] then reads the
+/// [`category`](zencodec::errors::CategorizedError::category) *and* the
+/// [`codec_name`](zencodec::errors::CategorizedError::codec_name) from the value, keeping
 /// the trace on the outside. With this, `?`/`.into()` on a bare `Jp2Error`
 /// auto-wraps into the envelope the zencodec trait impls return.
 ///
@@ -158,10 +158,11 @@ mod tests {
             ColorError, DecodeError as H, DecodingError, FormatError, MarkerError, TileError,
             ValidationError,
         };
-        use zencodec::{
-            CategorizedError, ErrorCategory as C, ImageError as I, InternalKind, LimitKind as L,
-            ResourceError, UnsupportedImageKind as U, UnsupportedOperation,
+        use zencodec::errors::{
+            CategorizedError, ImageError as I, InternalKind, LimitKind as L, ResourceError,
+            UnsupportedImageKind as U,
         };
+        use zencodec::{ErrorCategory as C, UnsupportedOperation};
 
         #[test]
         fn codec_name_is_zenjp2() {
@@ -239,7 +240,7 @@ mod tests {
             let e = Jp2Error::UnsupportedOperation(UnsupportedOperation::RowLevelDecode);
             assert_eq!(
                 e.category(),
-                C::Request(zencodec::RequestError::Unsupported(
+                C::Request(zencodec::errors::RequestError::Unsupported(
                     UnsupportedOperation::RowLevelDecode
                 ))
             );
@@ -258,7 +259,7 @@ mod tests {
         fn sink_is_io() {
             let boxed: zencodec::decode::SinkError = "sink failed".into();
             let e = Jp2Error::Sink(boxed);
-            assert_eq!(e.category(), C::Io(zencodec::CodecIoKind::opaque()));
+            assert_eq!(e.category(), C::Io(zencodec::errors::CodecIoKind::opaque()));
         }
 
         // `At<Jp2Error>` forwards both the category and the codec name.
