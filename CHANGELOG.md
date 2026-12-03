@@ -1,5 +1,7 @@
 # Changelog
 
+[![commits since latest release](https://img.shields.io/github/commits-since/imazen/zenextras/latest?style=flat-square)](https://github.com/imazen/zenextras/releases)
+
 Workspace-level changes and cross-crate notes. Per-crate history lives in each
 member's own changelog (e.g. [`zentiff/CHANGELOG.md`](zentiff/CHANGELOG.md));
 member entries here reference those files.
