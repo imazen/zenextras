@@ -49,7 +49,7 @@ optimize = ["dep:quick-xml"]
 inventory = ["dep:data-url", "dep:imagesize"]
 
 [dev-dependencies]
-zenbench = "0.1.11"
+zenbench = "0.1.12"
 # zencodec conformance harness. Provides check_decode_truncation_series
 # (EOF/truncation).
 zencodec-testkit = ">=0.2.0, <0.3.0"

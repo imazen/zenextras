@@ -329,8 +329,8 @@ fn read_mb_modes_mv(
         mi[cur].mv = Mv::ZERO;
         mi[cur].mode = MbMode::from_i8(bc.tree(&YMODE_TREE, &fc.ymode_prob) as i8);
         if mi[cur].mode == MbMode::BPred {
-            for j in 0..16 {
-                mi[cur].bmi[j].mode = bc.tree(&BMODE_TREE, &fc.bmode_prob) as i8;
+            for block in &mut mi[cur].bmi {
+                block.mode = bc.tree(&BMODE_TREE, &fc.bmode_prob) as i8;
             }
         }
         mi[cur].uv_mode = bc.tree(&UV_MODE_TREE, &fc.uv_mode_prob) as i8;
@@ -418,13 +418,13 @@ pub(crate) fn mb_mode_mv_init(
         init.prob_gf = bc.literal(8) as u8;
 
         if bc.bit() != 0 {
-            for i in 0..4 {
-                fc.ymode_prob[i] = bc.literal(8) as u8;
+            for prob in &mut fc.ymode_prob {
+                *prob = bc.literal(8) as u8;
             }
         }
         if bc.bit() != 0 {
-            for i in 0..3 {
-                fc.uv_mode_prob[i] = bc.literal(8) as u8;
+            for prob in &mut fc.uv_mode_prob {
+                *prob = bc.literal(8) as u8;
             }
         }
         read_mvcontexts(bc, &mut fc.mvc);

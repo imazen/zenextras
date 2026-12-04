@@ -36,7 +36,7 @@ zenjpeg = { version = "0.9.0", default-features = false, optional = true }
 codec-corpus = "1.1.0"
 # Interleaved paired-statistics bench harness (workspace standard). Dev-only —
 # consumers never build it. Drives benches/channel_expand.rs.
-zenbench = "0.1.11"
+zenbench = "0.1.12"
 # Build TIFF fixtures with a native EXIF Orientation tag (tag 274) for the
 # zencodec adapter's orientation tests — image-tiff is already a normal dep,
 # but not re-exported, so the tests reach it directly.

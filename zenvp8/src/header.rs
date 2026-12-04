@@ -232,9 +232,9 @@ pub(crate) fn parse_partition0(
         }
         if seg_update_map {
             seg.tree_probs = [255; 3];
-            for i in 0..3 {
+            for prob in &mut seg.tree_probs {
                 if bc.bit() != 0 {
-                    seg.tree_probs[i] = bc.literal(8) as u8;
+                    *prob = bc.literal(8) as u8;
                 }
             }
         }
@@ -254,16 +254,16 @@ pub(crate) fn parse_partition0(
     if lf.enabled {
         let update = bc.bit() != 0;
         if update {
-            for i in 0..4 {
+            for delta in &mut lf.ref_deltas {
                 if bc.bit() != 0 {
                     let v = bc.literal(6) as i32;
-                    lf.ref_deltas[i] = (if bc.bit() != 0 { -v } else { v }) as i8;
+                    *delta = (if bc.bit() != 0 { -v } else { v }) as i8;
                 }
             }
-            for i in 0..4 {
+            for delta in &mut lf.mode_deltas {
                 if bc.bit() != 0 {
                     let v = bc.literal(6) as i32;
-                    lf.mode_deltas[i] = (if bc.bit() != 0 { -v } else { v }) as i8;
+                    *delta = (if bc.bit() != 0 { -v } else { v }) as i8;
                 }
             }
         }

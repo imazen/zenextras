@@ -28,7 +28,7 @@ zencodec = ["dep:zencodec", "dep:zenpixels"]
 inventory = ["zencodec"]
 
 [dev-dependencies]
-zenbench = "0.1.11"
+zenbench = "0.1.12"
 codec-corpus = "1.1.0"
 # zencodec conformance harness. Provides check_decode_truncation_series /
 # check_decode_error_envelope (EOF/truncation + envelope-survives-erasure

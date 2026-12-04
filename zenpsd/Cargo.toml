@@ -30,7 +30,7 @@ zencodec = ["dep:zencodec"]
 inventory = ["zencodec"]
 
 [dev-dependencies]
-zenbench = "0.1.11"
+zenbench = "0.1.12"
 zencodec-testkit = ">=0.2.0, <0.3.0"
 
 [[test]]
