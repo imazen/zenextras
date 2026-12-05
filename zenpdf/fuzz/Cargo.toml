@@ -41,9 +41,9 @@ bench = false
 [workspace]
 
 # This fuzz crate is its own workspace, so it repeats the parent's patches:
-# the zencodec 0.2 core family (41b79995; swap for the release) and
+# the zencodec 0.2 core family (57620c6a; swap for the release) and
 # the hayro-syntax fork the decoder ships with.
 [patch.crates-io]
 zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "08f3753ff9a776c84a38269a6b750316946c6d14" }
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "41b7999542b8f3cbb34e0230139ae4c59e237e0c" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "57620c6a3f2667e0194813f37dc0e6672321712b" }
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "2ce50d0164878b8505e118f81dcb1d0367b26957" }

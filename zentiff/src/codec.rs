@@ -1,6 +1,6 @@
 //! zencodec trait implementations for zentiff.
 //!
-//! Provides `TiffEncoderConfig` / `TiffDecoderCodecConfig` for integration
+//! Provides `TiffEncoderCodecConfig` / `TiffDecoderCodecConfig` for integration
 //! with the zencodec trait hierarchy.
 //!
 //! Feature-gated behind `zencodec`.
@@ -11,7 +11,12 @@ use enough::Stop;
 use zencodec::color::{IccDisposition, resolve_color_emit};
 use zencodec::decode::ColorAuthority;
 use zencodec::decode::{DecodeCapabilities, DecodeOutput, DecodePolicy, OutputInfo};
-use zencodec::encode::{EncodeCapabilities, EncodeOutput, EncodePolicy};
+use zencodec::encode::{
+    DecodeComplexity, DecodeComplexityError, DecodeComplexityOption, Effort, EffortError,
+    EffortSupport, EncodeCapabilities, EncodeOutput, EncodeParams, EncodeParamsError, EncodePolicy,
+    OperatingPoint,
+};
+use zencodec::estimate::ImageCharacteristics;
 use zencodec::{
     Cicp, CodecError, ColorEmitPolicy, ImageFormat, ImageInfo, ImageSequence, Metadata,
     Orientation, OrientationHint, Resolution, ResolutionUnit, ResourceLimits, SourceColor,
@@ -25,6 +30,10 @@ use whereat::at;
 use crate::alloc_util::AllocPref;
 use crate::error::TiffError;
 use crate::{TiffDecodeConfig, TiffEncodeConfig, TiffInfo};
+
+mod operating_point;
+pub use operating_point::TiffCustomParams;
+use operating_point::TiffEncodingOptions;
 
 /// Lower the public zencodec [`AllocPreference`](zencodec::resources::AllocPreference) onto
 /// the crate-internal [`AllocPref`], keeping the decode core free of any
@@ -162,10 +171,16 @@ static TIFF_DECODE_DESCRIPTORS: &[PixelFormat] = &[
 /// Encoding configuration for TIFF via zencodec traits.
 ///
 /// Wraps [`TiffEncodeConfig`] and implements [`zencodec::encode::EncoderConfig`].
-/// TIFF is always lossless; quality/effort knobs are no-ops.
+/// TIFF is always lossless. Effort selects among compiled compression methods.
+/// The fastest decode profile limits output to uncompressed or PackBits strips.
+///
+/// The normalized effort stops are 0, 1/3, 2/3, and 1 for uncompressed, PackBits,
+/// LZW, and balanced Deflate. Their codec-specific integer tiers are 0 through
+/// 3, in the same order. LZW and Deflate require their respective features.
 #[derive(Clone, Debug)]
 pub struct TiffEncoderCodecConfig {
     inner: TiffEncodeConfig,
+    options: TiffEncodingOptions,
 }
 
 impl Default for TiffEncoderCodecConfig {
@@ -175,24 +190,29 @@ impl Default for TiffEncoderCodecConfig {
 }
 
 impl TiffEncoderCodecConfig {
-    /// Create a new TIFF encoder config with default settings (LZW + horizontal prediction).
+    /// Create a TIFF encoder with horizontal prediction and the best available
+    /// default: LZW, otherwise Deflate, otherwise uncompressed.
     pub fn new() -> Self {
-        Self {
-            inner: TiffEncodeConfig::default(),
-        }
+        Self::from_config(
+            TiffEncodeConfig::default().with_compression(operating_point::DEFAULT_COMPRESSION),
+        )
     }
 
     /// Create from an existing [`TiffEncodeConfig`].
     pub fn from_config(config: TiffEncodeConfig) -> Self {
-        Self { inner: config }
+        Self {
+            inner: config,
+            options: TiffEncodingOptions::default(),
+        }
     }
 
-    /// Access the inner [`TiffEncodeConfig`].
+    /// Access the native defaults. Checked params are applied on top of these
+    /// defaults. Resolve an operating point to inspect their combined effect.
     pub fn inner(&self) -> &TiffEncodeConfig {
         &self.inner
     }
 
-    /// Mutably access the inner [`TiffEncodeConfig`].
+    /// Mutably access the native defaults used when checked params leave an axis unset.
     pub fn inner_mut(&mut self) -> &mut TiffEncodeConfig {
         &mut self.inner
     }
@@ -216,6 +236,52 @@ impl zencodec::encode::EncoderConfig for TiffEncoderCodecConfig {
 
     fn resolved_target_fidelity(&self) -> Option<zencodec::encode::Fidelity> {
         Some(zencodec::encode::Fidelity::Lossless)
+    }
+
+    fn try_with_effort(self, effort: Effort) -> Result<Self, EffortError> {
+        self.with_checked_effort(effort)
+    }
+
+    fn effort(&self) -> Option<Effort> {
+        self.options.effort
+    }
+
+    fn supported_efforts(&self) -> EffortSupport {
+        self.effort_support()
+    }
+
+    fn try_with_decode_complexity(
+        self,
+        complexity: DecodeComplexity,
+    ) -> Result<Self, DecodeComplexityError> {
+        self.with_checked_decode_complexity(complexity)
+    }
+
+    fn decode_complexity(&self) -> Option<DecodeComplexity> {
+        self.options.requested_decode_complexity()
+    }
+
+    fn supported_decode_complexities(&self) -> Cow<'static, [DecodeComplexityOption]> {
+        self.decode_options()
+    }
+
+    fn try_with_params(self, params: &EncodeParams) -> Result<Self, EncodeParamsError> {
+        self.configure(params)
+    }
+
+    fn try_resolve_operating_point(
+        &self,
+        image: &ImageCharacteristics,
+    ) -> Result<OperatingPoint, EncodeParamsError> {
+        self.operating_point(image)
+    }
+
+    fn try_resolve_operating_point_with(
+        &self,
+        params: &EncodeParams,
+        image: &ImageCharacteristics,
+    ) -> Result<OperatingPoint, EncodeParamsError> {
+        self.clone().configure(params)?.operating_point(image)
     }
 
     /// Uncalibrated structural estimate (no heaptrack model yet).
@@ -418,31 +484,6 @@ impl TiffCodecEncoder {
         }
         Ok(())
     }
-
-    /// Native-error body for [`Encoder::encode`](zencodec::encode::Encoder::encode)
-    /// — returns the crate's own `At<TiffError>` so the trait method stays a thin
-    /// `.map_err(CodecError::of)` wrapper (Pattern B envelope boundary).
-    fn encode_inner(self, pixels: PixelView<'_>) -> crate::Result<EncodeOutput> {
-        let stop: &dyn Stop = &self.pulse;
-
-        self.check_limits(&pixels)?;
-
-        let encode_meta = lower_metadata(self.metadata.as_ref(), &self.policy, pixels.format())?;
-        if self.require_metadata
-            && let Some(required) = self.metadata.as_ref()
-            && (required.icc_profile.is_some()
-                && required.icc_profile.as_deref() != encode_meta.icc.as_deref()
-                || required.xmp.is_some() && required.xmp.as_deref() != encode_meta.xmp.as_deref())
-        {
-            return Err(at!(TiffError::from(
-                zencodec::UnsupportedOperation::MetadataRetention
-            )));
-        }
-
-        let encoded =
-            crate::encode::encode_with_meta(&pixels, &self.config.inner, &encode_meta, stop)?;
-        Ok(EncodeOutput::new(encoded, ImageFormat::Tiff))
-    }
 }
 
 impl zencodec::encode::Encoder for TiffCodecEncoder {
@@ -453,7 +494,32 @@ impl zencodec::encode::Encoder for TiffCodecEncoder {
     }
 
     fn encode(self, pixels: PixelView<'_>) -> Result<EncodeOutput, At<CodecError>> {
-        self.encode_inner(pixels).map_err(CodecError::of)
+        let stop: &dyn Stop = &self.pulse;
+
+        self.check_limits(&pixels).map_err(CodecError::of)?;
+
+        let encode_meta = lower_metadata(self.metadata.as_ref(), &self.policy, pixels.format())
+            .map_err(CodecError::of)?;
+        if self.require_metadata
+            && let Some(required) = self.metadata.as_ref()
+            && (required.icc_profile.is_some()
+                && required.icc_profile.as_deref() != encode_meta.icc.as_deref()
+                || required.xmp.is_some() && required.xmp.as_deref() != encode_meta.xmp.as_deref())
+        {
+            return Err(CodecError::of(at!(TiffError::from(
+                zencodec::UnsupportedOperation::MetadataRetention
+            ))));
+        }
+
+        let image =
+            ImageCharacteristics::new(pixels.width(), pixels.height(), pixels.format().clone());
+        let config = self
+            .config
+            .resolved_config(&image, |_| {})
+            .map_err(|err| CodecError::of(at!(err)))?;
+        let encoded = crate::encode::encode_with_meta(&pixels, &config, &encode_meta, stop)
+            .map_err(CodecError::of)?;
+        Ok(EncodeOutput::new(encoded, ImageFormat::Tiff))
     }
 }
 

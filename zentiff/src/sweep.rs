@@ -200,12 +200,7 @@ pub fn fingerprint(variant: &SweepVariant) -> u64 {
 pub fn compute_tier(variant: &SweepVariant) -> u8 {
     // Method cost ordinal (ascending CPU). Exhaustive match: a new
     // `Compression` variant breaks this compile, forcing an explicit tier.
-    let method_tier: u8 = match variant.compression {
-        Compression::Uncompressed => 0,
-        Compression::PackBits => 1,
-        Compression::Lzw => 2,
-        Compression::Deflate => 3,
-    };
+    let method_tier = variant.compression.effort_tier();
     // The predictor adds +0 — a single linear pass, negligible beside the
     // compressor and below a method step (see the doc comment). Kept as a
     // named term so a future per-method predictor cost is a one-line edit.
