@@ -29,8 +29,8 @@ linear-srgb = { git = "https://github.com/imazen/linear-srgb", rev = "ae83f19426
 zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "08f3753ff9a776c84a38269a6b750316946c6d14" }
 zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "08f3753ff9a776c84a38269a6b750316946c6d14" }
 tiff = { git = "https://github.com/lilith/image-tiff", rev = "10a3b6b2fa88eb5943525066a989ea9e64e644d5" }
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "41b7999542b8f3cbb34e0230139ae4c59e237e0c" }
-zenmeta = { git = "https://github.com/imazen/zencodec", rev = "41b7999542b8f3cbb34e0230139ae4c59e237e0c" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "57620c6a3f2667e0194813f37dc0e6672321712b" }
+zenmeta = { git = "https://github.com/imazen/zencodec", rev = "57620c6a3f2667e0194813f37dc0e6672321712b" }
 zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "0a2d8858a4aa4e13e06b9e9e4f512bf86df44388" }
 
 [[bin]]

@@ -10,6 +10,10 @@ member entries here reference those files.
 
 ### [Unreleased]
 
+- Update the workspace and its standalone fuzz crates to the shared zencodec
+  operating-point contract. The TIFF encoder supports checked effort,
+  decode-complexity, and native settings through concrete and erased jobs.
+
 - Bump `enough` to `0.4.5`, `zenbench` to `0.1.11`, and `zenutils-apidoc` to `0.1.1` across workspace members, standalone fuzz crates, `apidoc`, and `tools/exr-decode-bench`; refresh root and fuzz `Cargo.lock` files while preserving the shared `zencodec`/`zenpixels`/`ultrahdr-core` contract pins.
 - Remove `macos-26-intel` from inert member workflow matrices (`zenpdf/.github/workflows/ci.yml`, `zentiff/.github/workflows/ci.yml`) and align matrix platform count comments.
 - Merge `research/media-codec-qualification` (0f3026d3): the media-codec

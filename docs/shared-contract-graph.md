@@ -2,7 +2,7 @@
 
 The workspace and standalone fuzz manifests use registry requirements for the
 shared interfaces. The root patches select zencodec and zencodec-testkit 0.2.0
-and the 0.1.0 companions at `41b79995`, plus zenpixels and zenpixels-convert
+and the 0.1.0 companions at `57620c6a`, plus zenpixels and zenpixels-convert
 0.5.0 at `08f3753f`. The TIFF JPEG backend shares these contracts through
 zenjpeg at `0a2d8858`.
 
