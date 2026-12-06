@@ -117,7 +117,7 @@ impl MappedPlanes for MappedYuv420<'_> {
             _ => return None,
         };
         let (w, h) = format.plane_dimensions_for_frame(self.p.width, self.p.height);
-        PlaneView::from_samples(samples, w, h, format).ok()
+        PlaneView::from_samples(samples, w, h, w as usize, format).ok()
     }
 }
 

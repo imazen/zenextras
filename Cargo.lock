@@ -345,7 +345,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2220,7 +2220,7 @@ dependencies = [
 [[package]]
 name = "zencodec"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=41b7999542b8f3cbb34e0230139ae4c59e237e0c#41b7999542b8f3cbb34e0230139ae4c59e237e0c"
+source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
 dependencies = [
  "bytemuck",
  "enough",
@@ -2233,7 +2233,7 @@ dependencies = [
 [[package]]
 name = "zencodec-io"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=41b7999542b8f3cbb34e0230139ae4c59e237e0c#41b7999542b8f3cbb34e0230139ae4c59e237e0c"
+source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
 dependencies = [
  "enough",
  "how-far",
@@ -2244,7 +2244,7 @@ dependencies = [
 [[package]]
 name = "zencodec-media"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=41b7999542b8f3cbb34e0230139ae4c59e237e0c#41b7999542b8f3cbb34e0230139ae4c59e237e0c"
+source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
 dependencies = [
  "enough",
  "spin",
@@ -2256,7 +2256,7 @@ dependencies = [
 [[package]]
 name = "zencodec-media-testkit"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=41b7999542b8f3cbb34e0230139ae4c59e237e0c#41b7999542b8f3cbb34e0230139ae4c59e237e0c"
+source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
 dependencies = [
  "enough",
  "zencodec",
@@ -2268,7 +2268,7 @@ dependencies = [
 [[package]]
 name = "zencodec-testkit"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=41b7999542b8f3cbb34e0230139ae4c59e237e0c#41b7999542b8f3cbb34e0230139ae4c59e237e0c"
+source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
 dependencies = [
  "enough",
  "how-far-along",
@@ -2322,7 +2322,7 @@ dependencies = [
 [[package]]
 name = "zenjpeg"
 version = "0.9.0"
-source = "git+https://github.com/imazen/zenjpeg?rev=0a2d8858a4aa4e13e06b9e9e4f512bf86df44388#0a2d8858a4aa4e13e06b9e9e4f512bf86df44388"
+source = "git+https://github.com/imazen/zenjpeg?rev=8d38e78263ef7c65aa06b490c14fb552ea5d56a0#8d38e78263ef7c65aa06b490c14fb552ea5d56a0"
 dependencies = [
  "aligned-vec",
  "archmage",
@@ -2348,7 +2348,7 @@ dependencies = [
 [[package]]
 name = "zenmeta"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=41b7999542b8f3cbb34e0230139ae4c59e237e0c#41b7999542b8f3cbb34e0230139ae4c59e237e0c"
+source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
 dependencies = [
  "zencodec",
  "zenpixels",
@@ -2373,8 +2373,8 @@ dependencies = [
 
 [[package]]
 name = "zenpixels"
-version = "0.5.0"
-source = "git+https://github.com/imazen/zenpixels?rev=08f3753ff9a776c84a38269a6b750316946c6d14#08f3753ff9a776c84a38269a6b750316946c6d14"
+version = "0.6.0"
+source = "git+https://github.com/imazen/zenpixels?rev=15c63d8191fb44dbbdceb780bff405e540d08ab0#15c63d8191fb44dbbdceb780bff405e540d08ab0"
 dependencies = [
  "bytemuck",
  "imgref",
@@ -2384,8 +2384,8 @@ dependencies = [
 
 [[package]]
 name = "zenpixels-convert"
-version = "0.5.0"
-source = "git+https://github.com/imazen/zenpixels?rev=08f3753ff9a776c84a38269a6b750316946c6d14#08f3753ff9a776c84a38269a6b750316946c6d14"
+version = "0.6.0"
+source = "git+https://github.com/imazen/zenpixels?rev=15c63d8191fb44dbbdceb780bff405e540d08ab0#15c63d8191fb44dbbdceb780bff405e540d08ab0"
 dependencies = [
  "archmage",
  "bytemuck",
@@ -2498,14 +2498,14 @@ dependencies = [
 [[package]]
 name = "zenyuv"
 version = "0.1.3"
-source = "git+https://github.com/imazen/zenjpeg?rev=0a2d8858a4aa4e13e06b9e9e4f512bf86df44388#0a2d8858a4aa4e13e06b9e9e4f512bf86df44388"
+source = "git+https://github.com/imazen/zenjpeg?rev=8d38e78263ef7c65aa06b490c14fb552ea5d56a0#8d38e78263ef7c65aa06b490c14fb552ea5d56a0"
 dependencies = [
  "archmage",
  "imgref",
  "libm",
- "linear-srgb",
  "magetypes",
  "safe_unaligned_simd",
+ "whereat",
 ]
 
 [[package]]

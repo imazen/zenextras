@@ -57,7 +57,7 @@ impl MappedPlanes for MappedOwned<'_> {
             _ => return None,
         };
         let (w, h) = format.plane_dimensions_for_frame(self.0.w, self.0.h);
-        PlaneView::from_samples(samples, w, h, format).ok()
+        PlaneView::from_samples(samples, w, h, w as usize, format).ok()
     }
 }
 
