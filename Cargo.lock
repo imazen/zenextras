@@ -2220,7 +2220,7 @@ dependencies = [
 [[package]]
 name = "zencodec"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
+source = "git+https://github.com/imazen/zencodec?rev=352d9186d2f2ae17729d4273a6cbc55eff00e7a1#352d9186d2f2ae17729d4273a6cbc55eff00e7a1"
 dependencies = [
  "bytemuck",
  "enough",
@@ -2233,7 +2233,7 @@ dependencies = [
 [[package]]
 name = "zencodec-io"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
+source = "git+https://github.com/imazen/zencodec?rev=352d9186d2f2ae17729d4273a6cbc55eff00e7a1#352d9186d2f2ae17729d4273a6cbc55eff00e7a1"
 dependencies = [
  "enough",
  "how-far",
@@ -2244,7 +2244,7 @@ dependencies = [
 [[package]]
 name = "zencodec-media"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
+source = "git+https://github.com/imazen/zencodec?rev=352d9186d2f2ae17729d4273a6cbc55eff00e7a1#352d9186d2f2ae17729d4273a6cbc55eff00e7a1"
 dependencies = [
  "enough",
  "spin",
@@ -2256,7 +2256,7 @@ dependencies = [
 [[package]]
 name = "zencodec-media-testkit"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
+source = "git+https://github.com/imazen/zencodec?rev=352d9186d2f2ae17729d4273a6cbc55eff00e7a1#352d9186d2f2ae17729d4273a6cbc55eff00e7a1"
 dependencies = [
  "enough",
  "zencodec",
@@ -2268,7 +2268,7 @@ dependencies = [
 [[package]]
 name = "zencodec-testkit"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
+source = "git+https://github.com/imazen/zencodec?rev=352d9186d2f2ae17729d4273a6cbc55eff00e7a1#352d9186d2f2ae17729d4273a6cbc55eff00e7a1"
 dependencies = [
  "enough",
  "how-far-along",
@@ -2322,7 +2322,7 @@ dependencies = [
 [[package]]
 name = "zenjpeg"
 version = "0.9.0"
-source = "git+https://github.com/imazen/zenjpeg?rev=8d38e78263ef7c65aa06b490c14fb552ea5d56a0#8d38e78263ef7c65aa06b490c14fb552ea5d56a0"
+source = "git+https://github.com/imazen/zenjpeg?rev=cd32d5947cd0110c539198946448bd2bce0bf3f5#cd32d5947cd0110c539198946448bd2bce0bf3f5"
 dependencies = [
  "aligned-vec",
  "archmage",
@@ -2348,7 +2348,7 @@ dependencies = [
 [[package]]
 name = "zenmeta"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43#c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43"
+source = "git+https://github.com/imazen/zencodec?rev=352d9186d2f2ae17729d4273a6cbc55eff00e7a1#352d9186d2f2ae17729d4273a6cbc55eff00e7a1"
 dependencies = [
  "zencodec",
  "zenpixels",
@@ -2374,7 +2374,7 @@ dependencies = [
 [[package]]
 name = "zenpixels"
 version = "0.6.0"
-source = "git+https://github.com/imazen/zenpixels?rev=15c63d8191fb44dbbdceb780bff405e540d08ab0#15c63d8191fb44dbbdceb780bff405e540d08ab0"
+source = "git+https://github.com/imazen/zenpixels?rev=d60e1abe71d6dbdab84b7872efc3214544797220#d60e1abe71d6dbdab84b7872efc3214544797220"
 dependencies = [
  "bytemuck",
  "imgref",
@@ -2385,7 +2385,7 @@ dependencies = [
 [[package]]
 name = "zenpixels-convert"
 version = "0.6.0"
-source = "git+https://github.com/imazen/zenpixels?rev=15c63d8191fb44dbbdceb780bff405e540d08ab0#15c63d8191fb44dbbdceb780bff405e540d08ab0"
+source = "git+https://github.com/imazen/zenpixels?rev=d60e1abe71d6dbdab84b7872efc3214544797220#d60e1abe71d6dbdab84b7872efc3214544797220"
 dependencies = [
  "archmage",
  "bytemuck",
@@ -2498,7 +2498,7 @@ dependencies = [
 [[package]]
 name = "zenyuv"
 version = "0.1.3"
-source = "git+https://github.com/imazen/zenjpeg?rev=8d38e78263ef7c65aa06b490c14fb552ea5d56a0#8d38e78263ef7c65aa06b490c14fb552ea5d56a0"
+source = "git+https://github.com/imazen/zenjpeg?rev=cd32d5947cd0110c539198946448bd2bce0bf3f5#cd32d5947cd0110c539198946448bd2bce0bf3f5"
 dependencies = [
  "archmage",
  "imgref",

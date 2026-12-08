@@ -10,22 +10,31 @@
 ## summary
 #
 #   pub modules                                 1
-#   pub types (struct/enum/trait/alias)         7
+#   pub types (struct/enum/trait/alias)         8
+#   pub consts/statics                          7
 #   inherent methods                            8
 #   enum variants                               2
-#   trait roster entries (type × trait)        19
-#   auto-trait-complete types                   3
+#   trait roster entries (type × trait)        26
+#   auto-trait-complete types                   4
 #   auto-trait exceptions                       4
 #
 # per-module pub lines:
-#   (root)                            3
-#   codec                            15
+#   (root)                           10
+#   codec                            16
 
-## items (18 lines)
+## items (26 lines)
 
 pub mod codec
 pub struct codec::TiffCodecDecoder<'a>
 pub struct codec::TiffCodecEncoder
+#[non_exhaustive] pub struct codec::TiffCustomParams
+pub const fn codec::TiffCustomParams::big_tiff(&self) -> core::option::Option<bool>
+pub const fn codec::TiffCustomParams::compression(&self) -> core::option::Option<Compression>
+pub const fn codec::TiffCustomParams::new() -> Self
+pub const fn codec::TiffCustomParams::predictor(&self) -> core::option::Option<Predictor>
+pub const fn codec::TiffCustomParams::with_big_tiff(self, bool) -> Self
+pub const fn codec::TiffCustomParams::with_compression(self, Compression) -> Self
+pub const fn codec::TiffCustomParams::with_predictor(self, Predictor) -> Self
 pub struct codec::TiffDecodeJob
 pub struct codec::TiffDecoderCodecConfig
 pub fn codec::TiffDecoderCodecConfig::from_config(TiffDecodeConfig) -> Self
@@ -42,11 +51,12 @@ pub struct codec::TiffSourceEncoding
 pub TiffError::Limit(zencodec::limits::LimitExceeded)
 pub TiffError::Unsupported(zencodec::capabilities::UnsupportedOperation)
 
-## trait impls (8 types)
+## trait impls (9 types)
 
 TiffError: From<zencodec::capabilities::UnsupportedOperation>, From<zencodec::limits::LimitExceeded>, zencodec::error::CategorizedError
 codec::TiffCodecDecoder<'_>: zencodec::traits::decoder::Decode
 codec::TiffCodecEncoder: zencodec::traits::encoder::Encoder
+codec::TiffCustomParams: Clone, Copy, Debug, Default, Eq, PartialEq, zencodec::operating_point::CustomCodecParams
 codec::TiffDecodeJob: zencodec::traits::decoding::DecodeJob<'a>
 codec::TiffDecoderCodecConfig: Clone, Debug, Default, zencodec::traits::decoding::DecoderConfig
 codec::TiffEncodeJob: zencodec::traits::encoding::EncodeJob
@@ -55,7 +65,7 @@ codec::TiffSourceEncoding: Clone, Copy, Debug, zencodec::detect::SourceEncodingD
 
 ## auto traits
 
-3 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+4 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 codec::TiffCodecDecoder<'a>: !RefUnwindSafe !UnwindSafe
 codec::TiffCodecEncoder: !RefUnwindSafe !UnwindSafe
 codec::TiffDecodeJob: !RefUnwindSafe !UnwindSafe

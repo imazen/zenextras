@@ -20,9 +20,9 @@ features = ["inventory"]
 members = ["."]
 
 [patch.crates-io]
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "15c63d8191fb44dbbdceb780bff405e540d08ab0" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }
 # The zencodec 0.2 core family of the parent workspace (c01e2aa8).
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "c01e2aa8b7ed53c1b4cc0c198f12f6b1c0e62e43" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "352d9186d2f2ae17729d4273a6cbc55eff00e7a1" }
 
 [[bin]]
 name = "inventory"

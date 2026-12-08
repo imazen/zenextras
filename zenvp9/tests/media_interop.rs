@@ -57,7 +57,7 @@ impl MappedPlanes for MappedOwned<'_> {
             _ => return None,
         };
         let (w, h) = format.plane_dimensions_for_frame(self.0.w, self.0.h);
-        PlaneView::from_samples(samples, w, h, w as usize, format).ok()
+        PlaneView::from_samples(samples, w, h, format).ok()
     }
 }
 
@@ -313,7 +313,7 @@ fn vp9_codec_set_roundtrip_and_ffmpeg_zero_bit_oracle() {
     )
     .unwrap();
     let mut only_444 = VideoDecodeNeeds::new((w, h), 8);
-    only_444.accepted_layouts = Arc::from([layout_444]);
+    only_444.accepted_layouts = Arc::from([layout_444.clone()]);
     assert!(
         reg_dec.quote(&out_cfg, &only_444, &run).is_err(),
         "profile-0 VP9 stream must be refused when caller only accepts 4:4:4"

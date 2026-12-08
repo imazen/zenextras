@@ -61,6 +61,19 @@ pub enum Compression {
 }
 
 impl Compression {
+    pub(crate) const fn effort_tier(self) -> u8 {
+        match self {
+            Self::Uncompressed => 0,
+            Self::PackBits => 1,
+            Self::Lzw => 2,
+            Self::Deflate => 3,
+        }
+    }
+
+    const fn supports_prediction(self) -> bool {
+        matches!(self, Self::Lzw | Self::Deflate)
+    }
+
     #[track_caller]
     fn to_tiff(self) -> Result<tiff::encoder::Compression> {
         match self {
@@ -145,6 +158,13 @@ impl TiffEncodeConfig {
     pub fn with_big_tiff(mut self, big: bool) -> Self {
         self.big_tiff = big;
         self
+    }
+
+    pub(crate) fn effective_predictor(&self, desc: &PixelFormat) -> tiff::encoder::Predictor {
+        if !self.compression.supports_prediction() {
+            return tiff::encoder::Predictor::None;
+        }
+        effective_predictor(desc, self.predictor.to_tiff())
     }
 }
 
@@ -405,7 +425,7 @@ pub fn encode(
         .map_err(|err| err.map_error(TiffError::from))?;
 
     let compression = config.compression.to_tiff()?;
-    let predictor = effective_predictor(desc, config.predictor.to_tiff());
+    let predictor = config.effective_predictor(desc);
     // image-tiff compresses and writes the whole image in one call.
     cancel.check().map_err(|e| at!(TiffError::from(e)))?;
 
@@ -457,7 +477,7 @@ pub(crate) fn encode_with_meta(
         .map_err(|err| err.map_error(TiffError::from))?;
 
     let compression = config.compression.to_tiff()?;
-    let predictor = effective_predictor(desc, config.predictor.to_tiff());
+    let predictor = config.effective_predictor(desc);
     // image-tiff compresses and writes the whole image in one call.
     cancel.check().map_err(|e| at!(TiffError::from(e)))?;
 

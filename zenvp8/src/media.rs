@@ -117,7 +117,7 @@ impl MappedPlanes for MappedYuv420<'_> {
             _ => return None,
         };
         let (w, h) = format.plane_dimensions_for_frame(self.p.width, self.p.height);
-        PlaneView::from_samples(samples, w, h, w as usize, format).ok()
+        PlaneView::from_samples(samples, w, h, format).ok()
     }
 }
 
@@ -718,18 +718,17 @@ mod encode {
             else {
                 return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
             };
-            if up.stride_bytes() != vp.stride_bytes() {
+            let (Some((yd, ys)), Some((ud, us)), Some((vd, vs))) =
+                (yp.as_strided(), up.as_strided(), vp.as_strided())
+            else {
+                return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
+            };
+            if us != vs {
                 return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
             }
 
             self.enc
-                .push_frame(
-                    yp.data(),
-                    up.data(),
-                    vp.data(),
-                    yp.stride_bytes(),
-                    up.stride_bytes(),
-                )
+                .push_frame(yd, ud, vd, ys, us)
                 .map_err(|e| SessionError::Codec(Vp8SessionError::Encode(e)))?;
 
             if let Some(bytes) = self.enc.pull_packet() {

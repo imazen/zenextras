@@ -164,12 +164,12 @@ fn push_decoder() {
             assert_eq!(self.format.as_ref(), Some(pixel_format));
             let start = strip.y as usize * self.stride;
             let end = start + strip.height as usize * self.stride;
-            PixelViewMut::new_with_format_cow(
+            PixelViewMut::new(
                 &mut self.data[start..end],
                 strip.width,
                 strip.height,
                 self.stride,
-                zenpixels::FormatCow::from_owned(pixel_format.clone()),
+                pixel_format.clone(),
             )
             .map_err(|e| -> SinkError { e.to_string().into() })
         }
