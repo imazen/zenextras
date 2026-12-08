@@ -718,17 +718,21 @@ mod encode {
             else {
                 return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
             };
-            let (Some((yd, ys)), Some((ud, us)), Some((vd, vs))) =
-                (yp.as_strided(), up.as_strided(), vp.as_strided())
-            else {
-                return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
-            };
+            let (yd, ys) = yp
+                .to_strided_bytes()
+                .map_err(|_| SessionError::Codec(Vp8SessionError::InputMismatch))?;
+            let (ud, us) = up
+                .to_strided_bytes()
+                .map_err(|_| SessionError::Codec(Vp8SessionError::InputMismatch))?;
+            let (vd, vs) = vp
+                .to_strided_bytes()
+                .map_err(|_| SessionError::Codec(Vp8SessionError::InputMismatch))?;
             if us != vs {
                 return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
             }
 
             self.enc
-                .push_frame(yd, ud, vd, ys, us)
+                .push_frame(&yd, &ud, &vd, ys, us)
                 .map_err(|e| SessionError::Codec(Vp8SessionError::Encode(e)))?;
 
             if let Some(bytes) = self.enc.pull_packet() {
