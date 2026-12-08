@@ -44,6 +44,6 @@ bench = false
 # the zencodec 0.2 core family (c01e2aa8; swap for the release) and
 # the hayro-syntax fork the decoder ships with.
 [patch.crates-io]
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "352d9186d2f2ae17729d4273a6cbc55eff00e7a1" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "060f89ce8cb7be40be0db0ecfe585ca1dfd07127" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "693964e95c08f8fa5599fb8691a64a7e550dbf51" }
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "2ce50d0164878b8505e118f81dcb1d0367b26957" }

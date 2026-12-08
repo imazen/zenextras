@@ -251,7 +251,7 @@ impl Vp8VideoDecoder {
         // RFC 6386 VP8 signals only limited-range BT.601 (0) or reserved (1);
         // container CICP overrides/refines unspecified primaries/transfer/matrix.
         let bitstream = Cicp::new(6, 6, 6, false);
-        let container = config.video.and_then(|v| v.color);
+        let container = config.video.as_ref().and_then(|v| v.color);
         let resolved = container.unwrap_or(bitstream);
         let interp = FrameInterpretation::new(FrameGeometry::full(w, h), layout)
             .with_color(ColorClaim::new(Some(bitstream), container, Some(resolved)))
