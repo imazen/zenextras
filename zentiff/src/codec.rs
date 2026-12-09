@@ -123,24 +123,24 @@ static TIFF_ENCODE_DESCRIPTORS: &[PixelFormat] = &[
             zenpixels::SampleType::U16,
             zenpixels::ChannelOrder::GrayAlpha,
         ),
-        zenpixels::ColorSpace::Gray {
-            transfer: zenpixels::Transfer::Srgb,
-            range: zenpixels::SignalRange::Full,
-            alpha: zenpixels::AlphaMode::Straight,
-            diffuse_white: None,
-        },
+        zenpixels::ColorSpace::gray(
+            zenpixels::Transfer::Srgb,
+            zenpixels::SignalRange::Full,
+            zenpixels::AlphaMode::Straight,
+            None,
+        ),
     ),
     zenpixels::PixelFormat::new_const(
         zenpixels::SampleLayout::new(
             zenpixels::SampleType::F32,
             zenpixels::ChannelOrder::GrayAlpha,
         ),
-        zenpixels::ColorSpace::Gray {
-            transfer: zenpixels::Transfer::Linear,
-            range: zenpixels::SignalRange::Full,
-            alpha: zenpixels::AlphaMode::Straight,
-            diffuse_white: None,
-        },
+        zenpixels::ColorSpace::gray(
+            zenpixels::Transfer::Linear,
+            zenpixels::SignalRange::Full,
+            zenpixels::AlphaMode::Straight,
+            None,
+        ),
     ),
 ];
 
