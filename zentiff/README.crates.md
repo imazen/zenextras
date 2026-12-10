@@ -157,12 +157,19 @@ orientation tag; the default `Preserve` keeps pixels in stored layout with the
 intrinsic tag intact. image-tiff has no native orientation bake, so `Correct*`
 variants physically rotate the decoded buffer via `zenpixels-convert`.
 
-TIFF is always lossless: the encoder advertises `is_lossless`, so any zencodec
-`Fidelity` request (codec-quality, butteraugli, …) resolves to
-`Fidelity::Lossless`. Resource limits, cooperative cancellation, decode policy
-(metadata suppression), the 3-mode `AllocPreference`, and pre-decode resource
-estimates (`estimate_decode_resources` / `estimate_encode_resources`) are all
-supported through the zencodec trait flow.
+TIFF's checked fidelity target is `Fidelity::Lossless`. The normalized effort
+stops 0, 1/3, 2/3, and 1 select uncompressed, PackBits, LZW, and balanced Deflate.
+Adaptive effort uses the image dimensions to choose a stop. `Fastest` decode
+selects uncompressed or PackBits strips, while `Normal` and `Unconstrained`
+allow every compiled compression method.
+
+Use `codec::TiffCustomParams` in `EncodeParams` to pin compression, prediction,
+or BigTIFF layout. Resolve an operating point to inspect the settings and any
+adjustments before encoding. `OperatingPoint::apply_to_params` replays that
+point in either a concrete or erased encode job.
+
+The zencodec traits also expose resource limits, cooperative cancellation,
+decode policy, allocation preferences, and resource estimates.
 
 ## Features
 

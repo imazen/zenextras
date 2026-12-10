@@ -44,12 +44,12 @@ static DECODE_DESCRIPTORS: &[PixelFormat] = &[
             zenpixels::SampleType::U16,
             zenpixels::ChannelOrder::GrayAlpha,
         ),
-        zenpixels::ColorSpace::Gray {
-            transfer: zenpixels::Transfer::Srgb,
-            range: zenpixels::SignalRange::Full,
-            alpha: zenpixels::AlphaMode::Straight,
-            diffuse_white: None,
-        },
+        zenpixels::ColorSpace::gray(
+            zenpixels::Transfer::Srgb,
+            zenpixels::SignalRange::Full,
+            zenpixels::AlphaMode::Straight,
+            None,
+        ),
     ),
     PixelFormat::RGBF32_LINEAR,
     PixelFormat::RGBAF32_LINEAR,

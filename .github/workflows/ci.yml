@@ -46,6 +46,29 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
+      - name: Install FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ffmpeg-full
+          printf '%s\n' "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        # Windows 11 ARM runs the x64 oracle under emulation. Rust stays native.
+        uses: FedericoCarboni/setup-ffmpeg@36c6454b5a2348e7794ba2d82a21506605921e3d # v3
+        with:
+          architecture: x64
+          ffmpeg-version: release
+
+      - name: Verify FFmpeg oracle
+        run: ffmpeg -version
+
       - name: Test (default features)
         run: cargo test --workspace
 
@@ -101,12 +124,26 @@ jobs:
       - name: Prefetch and validate TIFF corpus on the host
         run: cargo test --locked -p zentiff --features inventory --test inventory corpus_inventories_pass_check_inventory -- --exact
 
-      - name: Mount the required corpus cache for cross
+      - name: Stage static FFmpeg for cross
+        shell: bash
+        run: |
+          # The Cross container has its own userland and cannot use the host's shared libraries.
+          archive="$RUNNER_TEMP/ffmpeg-7.0.2-i686-static.tar.xz"
+          oracle="$RUNNER_TEMP/media-oracle"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+            https://johnvansickle.com/ffmpeg/releases/ffmpeg-7.0.2-i686-static.tar.xz
+          printf '%s  %s\n' d8f700bd46b4d43aee157a4924cd3aeaeaa09ce62d64bcc1c0824e69859a51ec "$archive" |
+            sha256sum --check
+          mkdir -p "$oracle"
+          tar -xJf "$archive" -C "$oracle" --strip-components=1 ffmpeg-7.0.2-i686-static/ffmpeg
+          "$oracle/ffmpeg" -version
+
+      - name: Mount the corpus cache and FFmpeg for cross
         shell: bash
         run: |
           test -d "$PWD/target/corpus-cache"
           echo "CODEC_CORPUS_CACHE=/codec-corpus" >> "$GITHUB_ENV"
-          echo "CROSS_CONTAINER_OPTS=--security-opt seccomp=unconfined -v $PWD/target/corpus-cache:/codec-corpus" >> "$GITHUB_ENV"
+          echo "CROSS_CONTAINER_OPTS=--security-opt seccomp=unconfined -v $PWD/target/corpus-cache:/codec-corpus -v $RUNNER_TEMP/media-oracle/ffmpeg:/usr/local/bin/ffmpeg:ro" >> "$GITHUB_ENV"
 
       - name: Test JPEG 2000 inventory (i686/QEMU)
         run: cross test -p zenjp2 --features inventory --target i686-unknown-linux-gnu --lib --test inventory --test inventory_review --test inventory_feature --test fuzz_regression --test shared_contracts --test sansio

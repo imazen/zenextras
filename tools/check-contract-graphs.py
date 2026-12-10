@@ -11,7 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-CORE = "41b7999542b8f3cbb34e0230139ae4c59e237e0c"
+CORE = "57620c6a3f2667e0194813f37dc0e6672321712b"
 PIXELS = "08f3753ff9a776c84a38269a6b750316946c6d14"
 FAMILY = {"zencodec", "zencodec-testkit", "zencodec-io", "zencodec-media",
           "zencodec-media-testkit", "zencodec-coroutine", "zenmeta"}

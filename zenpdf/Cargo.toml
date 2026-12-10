@@ -24,7 +24,7 @@ zencodec = { version = ">=0.2.0, <0.3.0", optional = true }
 # The inventory locates deflate ends the way hayro-syntax inflates (same
 # version and zlib-rs backend, so no second build).
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"], optional = true }
-zenpixels = { version = ">=0.5.0, <0.6.0", default-features = false, features = ["std"] }
+zenpixels = { version = ">=0.6.0, <0.7.0", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 zenbench = "0.1.12"

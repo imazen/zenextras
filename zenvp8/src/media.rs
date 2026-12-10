@@ -251,7 +251,7 @@ impl Vp8VideoDecoder {
         // RFC 6386 VP8 signals only limited-range BT.601 (0) or reserved (1);
         // container CICP overrides/refines unspecified primaries/transfer/matrix.
         let bitstream = Cicp::new(6, 6, 6, false);
-        let container = config.video.and_then(|v| v.color);
+        let container = config.video.as_ref().and_then(|v| v.color);
         let resolved = container.unwrap_or(bitstream);
         let interp = FrameInterpretation::new(FrameGeometry::full(w, h), layout)
             .with_color(ColorClaim::new(Some(bitstream), container, Some(resolved)))
@@ -718,18 +718,21 @@ mod encode {
             else {
                 return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
             };
-            if up.stride_bytes() != vp.stride_bytes() {
+            let (yd, ys) = yp
+                .to_strided_bytes()
+                .map_err(|_| SessionError::Codec(Vp8SessionError::InputMismatch))?;
+            let (ud, us) = up
+                .to_strided_bytes()
+                .map_err(|_| SessionError::Codec(Vp8SessionError::InputMismatch))?;
+            let (vd, vs) = vp
+                .to_strided_bytes()
+                .map_err(|_| SessionError::Codec(Vp8SessionError::InputMismatch))?;
+            if us != vs {
                 return Err(SessionError::Codec(Vp8SessionError::InputMismatch));
             }
 
             self.enc
-                .push_frame(
-                    yp.data(),
-                    up.data(),
-                    vp.data(),
-                    yp.stride_bytes(),
-                    up.stride_bytes(),
-                )
+                .push_frame(&yd, &ud, &vd, ys, us)
                 .map_err(|e| SessionError::Codec(Vp8SessionError::Encode(e)))?;
 
             if let Some(bytes) = self.enc.pull_packet() {

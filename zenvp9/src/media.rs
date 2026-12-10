@@ -447,7 +447,8 @@ impl Vp9VideoDecoder {
         let meta = self.pending_meta.pop_front();
         let frame_cs = meta.and_then(|m| m.color_space);
         let frame_fr = meta.and_then(|m| m.full_range);
-        let color = self.resolved_color(frame_cs, frame_fr, cfg.video.and_then(|v| v.color));
+        let color =
+            self.resolved_color(frame_cs, frame_fr, cfg.video.as_ref().and_then(|v| v.color));
         let is_rgb = frame_cs.or(self.stream_color_space) == Some(Vp9ColorSpace::Rgb)
             || color.resolved.is_some_and(|c| c.matrix_coefficients == 0);
         if is_rgb && sub != ChromaSubsampling::Yuv444 {
@@ -488,7 +489,7 @@ impl Vp9VideoDecoder {
             {
                 return Err(SessionError::Unsupported(UnsupportedMedia::Codec));
             }
-            if let Some(c) = cfg.video.and_then(|v| v.color)
+            if let Some(c) = cfg.video.as_ref().and_then(|v| v.color)
                 && c.matrix_coefficients != 2
                 && (c.matrix_coefficients == 0) != is_rgb
             {
@@ -505,7 +506,7 @@ impl Vp9VideoDecoder {
             geom.render = Some(rs);
         }
         let interp = Arc::new(
-            FrameInterpretation::new(geom, layout)
+            FrameInterpretation::new(geom, layout.clone())
                 .with_color(color)
                 .with_config_epoch(cfg.epoch),
         );
@@ -938,7 +939,8 @@ impl VideoDecodeFactory for Vp9DecodeFactory {
             let Some(cfg) = parsed_private else {
                 return Err(MediaError::Unsupported(UnsupportedMedia::Codec));
             };
-            let Some(required) = vp9_possible_layouts(cfg, config.video.and_then(|v| v.color))
+            let Some(required) =
+                vp9_possible_layouts(cfg, config.video.as_ref().and_then(|v| v.color))
             else {
                 return Err(MediaError::Unsupported(UnsupportedMedia::Codec));
             };
@@ -1139,13 +1141,17 @@ impl VideoEncoder for Vp9VideoEncoder {
         else {
             return Err(SessionError::Codec(Vp9SessionError::InputMismatch));
         };
+        let (yd, ys) = yp
+            .to_strided_bytes()
+            .map_err(|_| SessionError::Codec(Vp9SessionError::InputMismatch))?;
+        let (ud, us) = up
+            .to_strided_bytes()
+            .map_err(|_| SessionError::Codec(Vp9SessionError::InputMismatch))?;
+        let (vd, vs) = vp
+            .to_strided_bytes()
+            .map_err(|_| SessionError::Codec(Vp9SessionError::InputMismatch))?;
         self.enc
-            .push_frame(
-                [yp.data(), up.data(), vp.data()],
-                [yp.stride_bytes(), up.stride_bytes(), vp.stride_bytes()],
-                self.width,
-                self.height,
-            )
+            .push_frame([&yd, &ud, &vd], [ys, us, vs], self.width, self.height)
             .map_err(|e| SessionError::Codec(Vp9SessionError::Backend(alloc::format!("{e}"))))?;
 
         match self.enc.next_packet() {

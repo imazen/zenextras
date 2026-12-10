@@ -63,12 +63,12 @@ static DECODE_DESCRIPTORS: &[PixelFormat] = &[
     PixelFormat::GRAY16_SRGB,
     PixelFormat::new_const(
         SampleLayout::new(SampleType::U16, ChannelOrder::GrayAlpha),
-        ColorSpace::Gray {
-            transfer: Transfer::Srgb,
-            range: zenpixels::SignalRange::Full,
-            alpha: AlphaMode::Straight,
-            diffuse_white: None,
-        },
+        ColorSpace::gray(
+            Transfer::Srgb,
+            zenpixels::SignalRange::Full,
+            AlphaMode::Straight,
+            None,
+        ),
     ),
 ];
 
@@ -555,25 +555,19 @@ fn pixel_spec(
         AlphaMode::None
     };
     let color = match (icc, profile) {
-        (Some(IccColorSpace::Gray), Some(profile)) if order.is_gray_family() => ColorSpace::Icc {
-            profile: profile.clone(),
-            color_channels: 1,
+        (Some(IccColorSpace::Gray), Some(profile)) if order.is_gray_family() => {
+            ColorSpace::icc(profile.clone(), 1, alpha, Default::default())
+        }
+        (Some(IccColorSpace::Rgb), Some(profile)) if order.is_rgb_family() => {
+            ColorSpace::icc(profile.clone(), 3, alpha, Default::default())
+        }
+        (_, _) if order.is_cmyk_family() => ColorSpace::cmyk(
+            false,
             alpha,
-            intent: Default::default(),
-        },
-        (Some(IccColorSpace::Rgb), Some(profile)) if order.is_rgb_family() => ColorSpace::Icc {
-            profile: profile.clone(),
-            color_channels: 3,
-            alpha,
-            intent: Default::default(),
-        },
-        (_, _) if order.is_cmyk_family() => ColorSpace::Cmyk {
-            inverted: false,
-            alpha,
-            icc: profile
+            profile
                 .filter(|_| icc == Some(IccColorSpace::Cmyk))
                 .cloned(),
-        },
+        ),
         (_, _) if order.is_gray_family() => {
             ColorSpace::GRAY_SRGB
                 .with_alpha(alpha)
@@ -594,10 +588,7 @@ fn pixel_spec(
                 };
             ColorSpace::SRGB.with_alpha(alpha).with_transfer(transfer)
         }
-        _ => ColorSpace::Untagged {
-            total_channels: order.channels() as u8,
-            alpha,
-        },
+        _ => ColorSpace::untagged(order.channels() as u8, alpha),
     };
     PixelFormat::new(SampleLayout::new(sample, order), color)
         .map_err(|err| Jp2Error::PixelBuffer(alloc::format!("{err}")).into())

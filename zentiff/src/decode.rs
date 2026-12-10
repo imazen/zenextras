@@ -1176,20 +1176,15 @@ pub(crate) const fn pixel_spec(order: ChannelOrder, sample: SampleType) -> Pixel
         AlphaMode::None
     };
     let color = if order.is_gray_family() {
-        ColorSpace::Gray {
-            transfer: Transfer::Unknown,
-            range: SignalRange::Full,
-            alpha,
-            diffuse_white: None,
-        }
+        ColorSpace::gray(Transfer::Unknown, SignalRange::Full, alpha, None)
     } else {
-        ColorSpace::Rgb {
-            primaries: Primaries::Bt709,
-            transfer: Transfer::Unknown,
-            range: SignalRange::Full,
+        ColorSpace::rgb(
+            Primaries::Bt709,
+            Transfer::Unknown,
+            SignalRange::Full,
             alpha,
-            diffuse_white: None,
-        }
+            None,
+        )
     };
     PixelFormat::new_const(SampleLayout::new(sample, order), color)
 }

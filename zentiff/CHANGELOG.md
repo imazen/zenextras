@@ -6,6 +6,12 @@ semantic versioning.
 
 ## [Unreleased]
 
+- With the `zencodec` feature, select lossless TIFF compression through fixed,
+  adaptive, or native effort. `Fastest` decode limits the encoder to uncompressed
+  or PackBits strips. `codec::TiffCustomParams` pins compression, sample
+  prediction, and BigTIFF layout. Resolved operating points describe and replay
+  the settings that reach the writer.
+
 - Zeroed allocation helpers request allocator-zeroed storage while preserving allocation errors and infallible failure handling.
 
 ### Changed

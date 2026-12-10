@@ -763,12 +763,7 @@ fn checked_preserve_exact_retains_supported_fields() {
     let profile = display_p3::DISPLAY_P3;
     let xmp = b"<x:xmpmeta xmlns:x='adobe:ns:meta/'/>";
     let pixels = [231, 66, 12, 17, 154, 199];
-    let color = ColorSpace::Icc {
-        profile: profile.into(),
-        color_channels: 3,
-        alpha: AlphaMode::None,
-        intent: Default::default(),
-    };
+    let color = ColorSpace::icc(profile.into(), 3, AlphaMode::None, Default::default());
     let buf = PixelBuf::from_typed(
         pixels.to_vec(),
         2,

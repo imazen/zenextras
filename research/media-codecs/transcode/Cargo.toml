@@ -21,7 +21,7 @@ zenpixels = { version = ">=0.2.16, <0.4.0", default-features = false }
 # coordinated revisions (its own [patch] table does not propagate to
 # dependents, so the same pins live here).
 [patch.crates-io]
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "f28f6b891b1dbf95d31feb5805078a582707c561" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "060f89ce8cb7be40be0db0ecfe585ca1dfd07127" }
 zenrav1e = { git = "https://github.com/imazen/zenrav1e", rev = "9057c4bacf1d8a23974e32de09fd4446a1cc525a" }
 zentone = { git = "https://github.com/imazen/zentone", rev = "9f0dab49bffa194b4a52b5eb28ba15b2d958356d" }
 

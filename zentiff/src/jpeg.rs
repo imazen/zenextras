@@ -170,7 +170,7 @@ pub(crate) fn decode_page<R: std::io::Read + std::io::Seek>(
         let info = jpeg
             .read_info(stream)
             .map_err(|e| at!(TiffError::Decode(alloc::format!("JPEG chunk {i}: {e}"))))?;
-        if info.color_space != color_space || info.precision != precision {
+        if info.color_space() != color_space || info.precision() != precision {
             // The stream disagrees with the photometric; image-tiff decides.
             return Ok(None);
         }
