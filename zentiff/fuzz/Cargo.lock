@@ -555,7 +555,7 @@ dependencies = [
 [[package]]
 name = "tiff"
 version = "0.11.3"
-source = "git+https://github.com/lilith/image-tiff?rev=10a3b6b2fa88eb5943525066a989ea9e64e644d5#10a3b6b2fa88eb5943525066a989ea9e64e644d5"
+source = "git+https://github.com/lilith/image-tiff?rev=d0587f8c93ad66b16b0069d092e50ad9aba2a17c#d0587f8c93ad66b16b0069d092e50ad9aba2a17c"
 dependencies = [
  "fax 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "flate2",

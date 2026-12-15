@@ -34,4 +34,4 @@ hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "2ce50d0164878b8
 zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "9cba8e86279b7dd4dfb9396aca22230720296b4d" }
 
 # Pinned TIFF scratch-buffer resource-limit fork used by zentiff.
-tiff = { git = "https://github.com/lilith/image-tiff", rev = "10a3b6b2fa88eb5943525066a989ea9e64e644d5" }
+tiff = { git = "https://github.com/lilith/image-tiff", rev = "d0587f8c93ad66b16b0069d092e50ad9aba2a17c" }
