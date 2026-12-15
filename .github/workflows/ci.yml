@@ -112,6 +112,8 @@ jobs:
     env:
       CODEC_CORPUS_CACHE: ${{ github.workspace }}/target/corpus-cache
       CROSS_CONTAINER_OPTS: --security-opt seccomp=unconfined
+      FFMPEG_I686_ARCHIVE: ffmpeg-7.0.2-i686-static.tar.xz
+      FFMPEG_I686_SHA256: d8f700bd46b4d43aee157a4924cd3aeaeaa09ce62d64bcc1c0824e69859a51ec
     steps:
       - uses: actions/checkout@v7
 
@@ -131,18 +133,39 @@ jobs:
       - name: Prefetch and validate TIFF corpus on the host
         run: cargo test --locked -p zentiff --features inventory --test inventory corpus_inventories_pass_check_inventory -- --exact
 
+      - name: Cache verified FFmpeg archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/${{ env.FFMPEG_I686_ARCHIVE }}
+          key: ${{ env.FFMPEG_I686_ARCHIVE }}-${{ env.FFMPEG_I686_SHA256 }}
+
       - name: Stage static FFmpeg for cross
         shell: bash
         run: |
           # The Cross container has its own userland and cannot use the host's shared libraries.
-          archive="$RUNNER_TEMP/ffmpeg-7.0.2-i686-static.tar.xz"
+          archive="$RUNNER_TEMP/$FFMPEG_I686_ARCHIVE"
           oracle="$RUNNER_TEMP/media-oracle"
-          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
-            https://johnvansickle.com/ffmpeg/releases/ffmpeg-7.0.2-i686-static.tar.xz
-          printf '%s  %s\n' d8f700bd46b4d43aee157a4924cd3aeaeaa09ce62d64bcc1c0824e69859a51ec "$archive" |
-            sha256sum --check
+
+          verify_archive() {
+            printf '%s  %s\n' "$FFMPEG_I686_SHA256" "$archive" | sha256sum --check ||
+              { sha256sum "$archive" >&2; return 1; }
+          }
+
+          download_archive() {
+            curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+              --write-out 'FFmpeg HTTP %{http_code}, %{size_download} bytes, %{content_type}, %{url_effective}\n' \
+              --output "$archive" "$1" && verify_archive
+          }
+
+          if [[ ! -f "$archive" ]] || ! verify_archive; then
+            path="ffmpeg/releases/$FFMPEG_I686_ARCHIVE"
+            # A checksum mismatch can come from a cached response. Retry the same release with a fresh URL.
+            download_archive "https://johnvansickle.com/$path" ||
+              download_archive "https://www.johnvansickle.com/$path?ci=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          fi
+
           mkdir -p "$oracle"
-          tar -xJf "$archive" -C "$oracle" --strip-components=1 ffmpeg-7.0.2-i686-static/ffmpeg
+          tar -xJf "$archive" -C "$oracle" --strip-components=1 "${FFMPEG_I686_ARCHIVE%.tar.xz}/ffmpeg"
           "$oracle/ffmpeg" -version
 
       - name: Mount the corpus cache and FFmpeg for cross
