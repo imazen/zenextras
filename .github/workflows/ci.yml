@@ -19,6 +19,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  ZENTIFF_REV: 5945aab6b231acfbf72d84d6b0b535b0e5a414d1
   CI: true
 
 jobs:
@@ -46,14 +47,11 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Install FFmpeg and TIFF readers (Linux)
+      - name: Install FFmpeg (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
-          if [[ "${{ runner.arch }}" == X64 ]]; then
-            sudo apt-get install -y --no-install-recommends imagemagick libtiff-tools
-          fi
 
       - name: Install FFmpeg (macOS)
         if: runner.os == 'macOS'
@@ -74,13 +72,6 @@ jobs:
 
       - name: Test (default features)
         run: cargo test --workspace
-
-      - name: Verify TIFF alpha with libtiff and ImageMagick
-        if: runner.os == 'Linux' && runner.arch == 'X64'
-        run: ZENTIFF_ALPHA_ORACLE_DIR="$RUNNER_TEMP/zentiff-alpha" bash zentiff/tests/extra_samples_oracles.sh
-
-      - name: Test inventory disabled and sans-I/O with zencodec enabled
-        run: cargo test -p zentiff --features zencodec --test inventory_feature --test shared_contracts --test sansio
 
       - name: Test JPEG 2000 inventory disabled
         run: cargo test -p zenjp2 --test inventory_feature --test shared_contracts --test sansio
@@ -129,9 +120,6 @@ jobs:
         with:
           key: cross-i686
 
-      - name: Prefetch and validate TIFF corpus on the host
-        run: cargo test --locked -p zentiff --features inventory --test inventory corpus_inventories_pass_check_inventory -- --exact
-
       - name: Cache static FFmpeg
         id: ffmpeg-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -155,7 +143,7 @@ jobs:
       - name: Mount the corpus cache and FFmpeg for cross
         shell: bash
         run: |
-          test -d "$PWD/target/corpus-cache"
+          mkdir -p "$PWD/target/corpus-cache"
           echo "CODEC_CORPUS_CACHE=/codec-corpus" >> "$GITHUB_ENV"
           echo "CROSS_CONTAINER_OPTS=--security-opt seccomp=unconfined -v $PWD/target/corpus-cache:/codec-corpus -v $RUNNER_TEMP/media-oracle/ffmpeg:/usr/local/bin/ffmpeg:ro" >> "$GITHUB_ENV"
 
@@ -174,20 +162,22 @@ jobs:
       - name: Test PSD inventory (i686/QEMU)
         run: cross test -p zenpsd --features inventory --target i686-unknown-linux-gnu --lib --test inventory --test inventory_feature --test shared_contracts --test sansio
 
-      - name: Test TIFF inventory (i686/QEMU)
-        run: cross test -p zentiff --features inventory --test inventory_feature --test inventory --test fuzz_regression --target i686-unknown-linux-gnu --test shared_contracts --test sansio
-
       - name: Test (i686/QEMU)
         run: cross test --workspace --target i686-unknown-linux-gnu
 
   # ==========================================================================
-  # WASM check (zentiff's no_std core is the wasm-relevant surface)
+  # WASI builds of the standalone TIFF adapters at the consumer pin
   # ==========================================================================
   wasm:
     name: WASM (wasm32-wasip1)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          repository: imazen/zentiff
+          ref: ${{ env.ZENTIFF_REV }}
+          path: standalone-zentiff
+          persist-credentials: false
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -196,12 +186,14 @@ jobs:
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: standalone-zentiff
 
-      - name: Check WASM inventory
-        run: cargo check -p zentiff --no-default-features --features inventory --target wasm32-wasip1
+      - name: Check zentiff WASM inventory
+        run: cargo check --locked --manifest-path standalone-zentiff/Cargo.toml --no-default-features --features inventory --target wasm32-wasip1
 
-      - name: Check WASM (zentiff no_std core)
-        run: cargo check -p zentiff --no-default-features --target wasm32-wasip1
+      - name: Check WASM without default features
+        run: cargo check --locked --manifest-path standalone-zentiff/Cargo.toml --no-default-features --target wasm32-wasip1
 
   # ==========================================================================
   # Clippy
@@ -223,6 +215,9 @@ jobs:
       - name: Clippy (all features)
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
+      - name: Check pinned zentiff fuzz consumer
+        run: cargo check --locked --manifest-path zentiff/fuzz/Cargo.toml --all-features --all-targets
+
   # ==========================================================================
   # Format check
   # ==========================================================================
@@ -241,7 +236,7 @@ jobs:
         run: cargo fmt --all -- --check
 
   # ==========================================================================
-  # MSRV check (workspace max: zentiff rust-version = 1.99, for the image-tiff fork it patches in)
+  # MSRV check
   # ==========================================================================
   msrv:
     name: MSRV (1.99)
@@ -261,16 +256,28 @@ jobs:
   tiff-inventory-oracle:
     name: TIFF inventory independent reader
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: standalone-zentiff
     steps:
       - uses: actions/checkout@v7
+        with:
+          repository: imazen/zentiff
+          ref: ${{ env.ZENTIFF_REV }}
+          path: standalone-zentiff
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Install ExifTool
-        run: sudo apt-get update && sudo apt-get install -y libimage-exiftool-perl
-      - name: Compare directory and value byte ranges
+        with:
+          workspaces: standalone-zentiff
+      - name: Install ExifTool and TIFF readers
+        run: sudo apt-get update && sudo apt-get install -y libimage-exiftool-perl libtiff-tools imagemagick
+      - name: Compare TIFF inventory ranges
         env:
           INVENTORY_ORACLE_EXIFTOOL: exiftool
-        run: cargo test -p zentiff --features inventory --test inventory exiftool_oracle_agrees -- --nocapture
+        run: cargo test --locked --features inventory --test backend inventory::exiftool_oracle_agrees -- --exact --nocapture
+      - name: Compare TIFF alpha with libtiff and ImageMagick
+        run: ZENTIFF_ALPHA_ORACLE_DIR="$RUNNER_TEMP/zentiff-alpha" bash zentiff/tests/extra_samples_oracles.sh
 
   pdf-inventory-oracle:
     name: PDF inventory independent readers

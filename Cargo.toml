@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "zentiff",
     "zensvg",
     "zenjp2",
     "zenpdf",
@@ -16,6 +15,3 @@ members = [
 [patch.crates-io]
 # Pinned PDF stream resource-limit fork used by zenpdf.
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211" }
-
-# TIFF fork with format support, libtiff parity fixes, and resource limits.
-tiff = { git = "https://github.com/lilith/image-tiff", rev = "6856a860346265947d9049f4d2019aad5beb562f" }

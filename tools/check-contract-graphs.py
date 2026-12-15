@@ -17,7 +17,7 @@ PIXEL_FAMILY = {"zenpixels", "zenpixels-convert"}
 REGISTRY_COHORT = {"zenjpeg", "garb", "linear-srgb", "how-far"}
 FORKS = {
     "hayro-syntax": "git+https://github.com/lilith/hayro?",
-    "tiff": "git+https://github.com/lilith/image-tiff?",
+    "zentiff": "git+https://github.com/imazen/zentiff?",
 }
 GRAPHS = [".", "zentiff/fuzz", "zenpdf/fuzz", "zensvg/fuzz", "zenjp2/fuzz", "zenexr/fuzz", "tools/exr-decode-bench"]
 
