@@ -1,5 +1,5 @@
 # zentiff public API — additions from non-default features
-# features: all-codecs,deflate,fax,inventory,jpeg,lzw,std,webp,zencodec,zenjpeg,zstd
+# features: all-codecs,collections,deflate,fax,inventory,jpeg,lzw,std,webp,zencodec,zenjpeg,zstd
 # (regenerated on every `cargo test` by zenutils-apidoc; ZEN_API_DOC=check verifies, =off skips).
 # Encodings: crate-name prefix stripped; auto traits collapse to a
 # count + exceptions; trait impls collapse to one roster line per
@@ -9,20 +9,22 @@
 
 ## summary
 #
-#   pub modules                                 1
-#   pub types (struct/enum/trait/alias)         8
-#   pub consts/statics                          7
+#   pub modules                                 2
+#   pub types (struct/enum/trait/alias)         9
+#   pub consts/statics                          8
+#   free functions                              1
 #   inherent methods                            8
 #   enum variants                               2
-#   trait roster entries (type × trait)        26
-#   auto-trait-complete types                   4
+#   trait roster entries (type × trait)        31
+#   auto-trait-complete types                   5
 #   auto-trait exceptions                       4
 #
 # per-module pub lines:
-#   (root)                           10
+#   (root)                           12
 #   codec                            16
+#   collection                        2
 
-## items (26 lines)
+## items (30 lines)
 
 pub mod codec
 pub struct codec::TiffCodecDecoder<'a>
@@ -48,10 +50,14 @@ pub fn codec::TiffEncoderCodecConfig::inner(&self) -> &TiffEncodeConfig
 pub fn codec::TiffEncoderCodecConfig::inner_mut(&mut self) -> &mut TiffEncodeConfig
 pub fn codec::TiffEncoderCodecConfig::new() -> Self
 pub struct codec::TiffSourceEncoding
+pub mod collection
+#[non_exhaustive] pub struct collection::TiffCollectionFactory
+pub const fn collection::TiffCollectionFactory::new() -> Self
+pub fn collection::encode_pages(impl core::iter::traits::collect::IntoIterator<Item = core::result::Result<zencodec::image::ImageOutput, zencodec::collection::Cause>>, &TiffEncodeConfig, &dyn enough::Stop) -> core::result::Result<alloc::vec::Vec<u8>, zencodec::collection::Cause>
 pub TiffError::Limit(zencodec::limits::LimitExceeded)
 pub TiffError::Unsupported(zencodec::capabilities::UnsupportedOperation)
 
-## trait impls (9 types)
+## trait impls (10 types)
 
 TiffError: From<zencodec::capabilities::UnsupportedOperation>, From<zencodec::limits::LimitExceeded>, zencodec::error::CategorizedError
 codec::TiffCodecDecoder<'_>: zencodec::traits::decoder::Decode
@@ -62,10 +68,11 @@ codec::TiffDecoderCodecConfig: Clone, Debug, Default, zencodec::traits::decoding
 codec::TiffEncodeJob: zencodec::traits::encoding::EncodeJob
 codec::TiffEncoderCodecConfig: Clone, Debug, Default, zencodec::traits::encoding::EncoderConfig
 codec::TiffSourceEncoding: Clone, Copy, Debug, zencodec::detect::SourceEncodingDetails
+collection::TiffCollectionFactory: Clone, Copy, Debug, Default, zencodec::collection::factory::CollectionFactory
 
 ## auto traits
 
-4 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+5 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 codec::TiffCodecDecoder<'a>: !RefUnwindSafe !UnwindSafe
 codec::TiffCodecEncoder: !RefUnwindSafe !UnwindSafe
 codec::TiffDecodeJob: !RefUnwindSafe !UnwindSafe

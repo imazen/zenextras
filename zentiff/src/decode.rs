@@ -83,6 +83,8 @@ pub struct TiffInfo {
     pub page_name: Option<alloc::string::String>,
     /// Explicit ExtraSamples values, in sample order.
     extra_samples: Vec<u16>,
+    pub(crate) pyramid: bool,
+    pub(crate) primary_pages: u32,
 }
 
 /// TIFF decode output.
@@ -168,7 +170,7 @@ impl TiffDecodeConfig {
     }
 
     #[track_caller]
-    fn validate(
+    pub(crate) fn validate(
         &self,
         width: u32,
         height: u32,
@@ -205,7 +207,8 @@ impl TiffDecodeConfig {
             // sub-byte conversions (source + converted dest held concurrently) — plus a
             // small fixed scratch. This is the combined peak, so the cap is honest about
             // the conversion paths that the old output-only check under-counted ~2×.
-            let output = width as u64 * height as u64 * bytes_per_pixel as u64;
+            let output =
+                (u64::from(width) * u64::from(height)).saturating_mul(u64::from(bytes_per_pixel));
             let peak = output
                 .saturating_mul(peak_factor)
                 .saturating_add(DECODE_SCRATCH_BYTES);
@@ -339,20 +342,61 @@ fn read_ascii_tag<R: std::io::Read + std::io::Seek>(
     }
 }
 
-/// Count the number of IFDs (pages) by walking the chain.
-///
-/// Restores the decoder to IFD 0 before returning.
-fn count_pages<R: std::io::Read + std::io::Seek>(decoder: &mut tiff::decoder::Decoder<R>) -> u32 {
-    let mut count: u32 = 1;
-    while decoder.more_images() {
-        if decoder.next_image().is_err() {
+fn image_flags<R: std::io::Read + std::io::Seek>(decoder: &mut tiff::decoder::Decoder<R>) -> u32 {
+    decoder
+        .find_tag_unsigned(Tag::NewSubfileType)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| u32::from(read_u16_tag(decoder, Tag::SubfileType) == Some(2)))
+}
+
+/// Summarize the main IFD chain and restore the initial directory.
+fn summarize_pages<R: std::io::Read + std::io::Seek>(
+    decoder: &mut tiff::decoder::Decoder<R>,
+    info: &mut TiffInfo,
+    inspect_supplements: bool,
+) {
+    let mut count = 0u32;
+    loop {
+        count = count.saturating_add(1);
+        if inspect_supplements {
+            let flags = image_flags(decoder);
+            info.pyramid |= flags & 1 != 0;
+            info.primary_pages += u32::from(flags & 5 == 0);
+            if !info.pyramid
+                && let Ok(Some(value)) = decoder.find_tag(Tag::SubIfd)
+                && let Ok(children) = value.into_ifd_vec()
+            {
+                info.pyramid = children.into_iter().take(4096).any(|child| {
+                    decoder.read_directory(child).ok().is_some_and(|dir| {
+                        let mut tags = decoder.read_directory_tags(&dir);
+                        tags.find_tag(Tag::NewSubfileType)
+                            .ok()
+                            .flatten()
+                            .and_then(|v| v.into_u32().ok())
+                            .map_or_else(
+                                || {
+                                    tags.find_tag(Tag::SubfileType)
+                                        .ok()
+                                        .flatten()
+                                        .and_then(|v| v.into_u32().ok())
+                                        == Some(2)
+                                },
+                                |flags| flags & 1 != 0,
+                            )
+                    })
+                });
+            }
+        }
+        if !decoder.more_images() || decoder.next_image().is_err() {
             break;
         }
-        count = count.saturating_add(1);
     }
-    // Seek back to first image so caller is not disrupted
+    info.page_count = Some(count);
+    if !inspect_supplements {
+        info.primary_pages = count;
+    }
     let _ = decoder.seek_to_image(0);
-    count
 }
 
 /// IFD0 descriptive (0th-IFD) tags re-folded into the re-extracted EXIF blob.
@@ -720,9 +764,6 @@ fn extract_metadata<R: std::io::Read + std::io::Seek>(
 
     // Page name
     info.page_name = read_ascii_tag(decoder, TAG_PAGE_NAME);
-
-    // Page count (walks the IFD chain — do this last)
-    info.page_count = Some(count_pages(decoder));
 }
 
 /// Probe TIFF metadata without decoding pixels.
@@ -768,9 +809,12 @@ pub fn probe(data: &[u8]) -> Result<TiffInfo> {
             page_count: None,
             page_name: None,
             extra_samples: Vec::new(),
+            pyramid: false,
+            primary_pages: 0,
         };
 
         extract_metadata(&mut decoder, &mut info);
+        summarize_pages(&mut decoder, &mut info, true);
 
         Ok(info)
     }));
@@ -811,24 +855,33 @@ pub fn decode(
     config: &TiffDecodeConfig,
     cancel: &dyn Stop,
 ) -> Result<TiffDecodeOutput> {
+    decode_selected(data, config, cancel, None)
+}
+
+pub(crate) fn decode_selected(
+    data: &[u8],
+    config: &TiffDecodeConfig,
+    cancel: &dyn Stop,
+    first_ifd: Option<&[u8]>,
+) -> Result<TiffDecodeOutput> {
     cancel.check().map_err(|e| at!(TiffError::from(e)))?;
 
-    // The ENTIRE `image-tiff` interaction runs inside `catch_unwind`. TIFF is
+    // The entire `image-tiff` interaction runs inside `catch_unwind`. TIFF is
     // notoriously panic-prone in the IFD/strip-offset metadata layer, so a
     // crafted file can panic while merely opening the decoder or reading
     // dimensions/colortype/tags — before any pixel decode. The guard therefore
     // wraps construction + `with_limits` + dimension/colortype reads + limit
     // validation + metadata extraction + the pixel decode + the colormap read.
-    // It also still catches panics from transitive codec deps (e.g. the fax
-    // crate's CCITT Group 4 decoder can panic on malformed data due to
-    // arithmetic overflow in bit consumption — fax#20).
     //
     // The closure returns a normal `Result` so error mapping and location
     // tracking work as before; `catch_unwind`'s outer `Err` means a panic was
     // caught and is mapped to a `TiffError::Decode`.
     let limits = derive_tiff_limits(config);
     let guarded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Decoded> {
-        let cursor = std::io::Cursor::new(data);
+        let cursor = SelectedIfd {
+            inner: std::io::Cursor::new(data),
+            first_ifd,
+        };
         let mut decoder = tiff::decoder::Decoder::new(cursor)
             .map_err(|e| at!(TiffError::from(e)))?
             // Bound image-tiff's intermediate/decoding-buffer allocations so
@@ -876,9 +929,14 @@ pub fn decode(
             page_count: None,
             page_name: None,
             extra_samples: Vec::new(),
+            pyramid: false,
+            primary_pages: 0,
         };
 
         extract_metadata(&mut decoder, &mut info);
+        if first_ifd.is_none() {
+            summarize_pages(&mut decoder, &mut info, false);
+        }
 
         if info.extra_samples.len() > 1 {
             return Err(at!(TiffError::UnsupportedFeature(
@@ -911,7 +969,22 @@ pub fn decode(
             _ => None,
         };
 
-        let (result, num_planes) = match jpeg {
+        #[cfg(feature = "fax")]
+        let fax = if matches!(info.compression, Some(3 | 4)) {
+            Some(crate::fax::decode(
+                &mut decoder,
+                data,
+                &info,
+                config,
+                cancel,
+            )?)
+        } else {
+            None
+        };
+        #[cfg(not(feature = "fax"))]
+        let fax = None;
+
+        let (result, num_planes) = match jpeg.or(fax) {
             Some(result) => (result, 1),
             None => {
                 // Use read_image_to_buffer instead of read_image to support planar
@@ -996,6 +1069,36 @@ pub fn decode(
     };
 
     Ok(TiffDecodeOutput { pixels, info })
+}
+
+// Substitute only the first-IFD header field. All data and TIFF-relative
+// offsets stay in the original source, including the ranges used by zenjpeg.
+struct SelectedIfd<'a> {
+    inner: std::io::Cursor<&'a [u8]>,
+    first_ifd: Option<&'a [u8]>,
+}
+
+impl std::io::Read for SelectedIfd<'_> {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        let position = self.inner.position() as usize;
+        let read = self.inner.read(out)?;
+        if let Some(field) = self.first_ifd {
+            let start = field.len();
+            let from = start.max(position);
+            let to = (start + field.len()).min(position + read);
+            if from < to {
+                out[from - position..to - position]
+                    .copy_from_slice(&field[from - start..to - start]);
+            }
+        }
+        Ok(read)
+    }
+}
+
+impl std::io::Seek for SelectedIfd<'_> {
+    fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(position)
+    }
 }
 
 /// What the guarded decode returns: info, samples, plane count, ColorMap and

@@ -427,6 +427,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "70ed8646f3993cad0585c6669ffba6f7e5440a0bfb0a1f16600cae33ce7cf307"
 
 [[package]]
+name = "fax"
+version = "0.3.0"
+source = "git+https://github.com/pdf-rs/fax?rev=b05f0d3b347592233099dcd73519a2d3fe551841#b05f0d3b347592233099dcd73519a2d3fe551841"
+
+[[package]]
 name = "fd-lock"
 version = "4.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1636,7 +1641,7 @@ name = "tiff"
 version = "0.11.3"
 source = "git+https://github.com/lilith/image-tiff?rev=10a3b6b2fa88eb5943525066a989ea9e64e644d5#10a3b6b2fa88eb5943525066a989ea9e64e644d5"
 dependencies = [
- "fax",
+ "fax 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "flate2",
  "half",
  "image-webp",
@@ -2445,6 +2450,7 @@ dependencies = [
  "bytemuck",
  "codec-corpus",
  "enough",
+ "fax 0.3.0 (git+https://github.com/pdf-rs/fax?rev=b05f0d3b347592233099dcd73519a2d3fe551841)",
  "thiserror 2.0.21",
  "tiff",
  "whereat",
