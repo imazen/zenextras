@@ -1,13 +1,10 @@
 //! O(V + E) cycle and `href`-loop guard on a parsed [`roxmltree::Document`]
 //! before passing it to `usvg::Tree::from_xmltree`.
 //!
-//! `usvg` 0.49 breaks only length-1 and length-2 cycles for a subset of element
-//! kinds, leaves `HrefIter` unguarded against lasso loops that revisit an
-//! element other than the origin (`#q1 -> #q2 -> #q3 -> #q2`), and overflows the
-//! process stack on cycles of length >= 3 or cross-type cycles. This module
-//! builds the document's `id` and containment graph once in O(V + E) and rejects
-//! any `href`/`xlink:href` cycle or paint/resource/container cycle of length >= 1
-//! with [`SvgError::Parse`] while permitting shared non-cyclic `<defs>` DAGs.
+//! This precheck enforces the wrapper's cycle policy before conversion. It
+//! builds the document's ID and containment graph once and rejects cyclic
+//! links and resource dependencies with `SvgError::Parse`. Shared acyclic
+//! definitions are allowed.
 
 use std::collections::HashMap;
 

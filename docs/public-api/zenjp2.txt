@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenjp2.txt 39 lines (supported surface) | zenjp2.features.txt 2 added (features: inventory,std,zencodec) | zenjp2.internal.txt 0 lines (0 hidden + 0 excluded-feature)
+# files: zenjp2.txt 40 lines (supported surface) | zenjp2.features.txt 2 added (features: inventory,std,zencodec) | zenjp2.internal.txt 0 lines (0 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -17,8 +17,7 @@
 #   enum variants                              12
 #   re-exports                                  6
 #   trait roster entries (type × trait)        22
-#   auto-trait-complete types                   1
-#   auto-trait exceptions                       3
+#   auto-trait exceptions                       4
 #
 # per-module pub lines:
 #   (root)                           21
@@ -68,7 +67,8 @@ whereat::at::At<zencodec::error::CodecError>: From<error::Jp2Error>
 
 ## auto traits
 
-1 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+0 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 codec::Jp2DecodeJob: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
 codec::Jp2Decoder<'a>: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+codec::Jp2DecoderConfig: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
 error::Jp2Error: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe

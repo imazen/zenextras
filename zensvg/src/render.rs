@@ -1,3 +1,4 @@
+#[cfg(feature = "inventory")]
 use std::sync::Arc;
 
 use resvg::tiny_skia::{Pixmap, Transform};
@@ -81,7 +82,7 @@ pub struct RenderOutput {
 /// zenextras#32).
 const MAX_SVGZ_DECOMPRESSED_BYTES: u64 = crate::inventory::MAX_INNER as u64;
 
-/// Parse an SVG from bytes, returning the usvg tree and the font database used.
+/// Parse an SVG from bytes into a usvg tree.
 pub fn parse_svg(data: &[u8], options: &RenderOptions) -> Result<usvg::Tree, SvgError> {
     parse_svg_with_memory_limit(data, options, None)
 }
@@ -93,7 +94,6 @@ pub(crate) fn parse_svg_with_memory_limit(
 ) -> Result<usvg::Tree, SvgError> {
     let mut usvg_options = usvg::Options {
         dpi: options.dpi,
-        image_href_resolver: safe_image_href_resolver(max_memory_bytes, 0),
         ..usvg::Options::default()
     };
 
@@ -101,12 +101,17 @@ pub(crate) fn parse_svg_with_memory_limit(
         usvg_options.font_family = family.clone();
     }
 
-    // Font loading
-    let fontdb = Arc::get_mut(&mut usvg_options.fontdb)
-        .expect("fontdb Arc should be uniquely owned at this point");
-    load_fonts(fontdb, options);
-
-    parse_tree_safe(data, &usvg_options, max_memory_bytes)
+    let font_options = options.clone();
+    let font = usvg::FontdbResolver::new(move || {
+        let mut db = usvg::fontdb::Database::new();
+        load_fonts(&mut db, &font_options);
+        db
+    });
+    let resolvers = usvg::Resolvers {
+        image_href: safe_image_href_resolver(max_memory_bytes, 0),
+        font: &font,
+    };
+    parse_tree_safe(data, &usvg_options, &resolvers, max_memory_bytes)
 }
 
 /// Decompress (if SVGZ, capped at [`MAX_SVGZ_DECOMPRESSED_BYTES`]) and
@@ -115,6 +120,7 @@ pub(crate) fn parse_svg_with_memory_limit(
 fn parse_tree_safe(
     data: &[u8],
     usvg_options: &usvg::Options,
+    resolvers: &usvg::Resolvers<'_>,
     max_memory_bytes: Option<u64>,
 ) -> Result<usvg::Tree, SvgError> {
     let xml_bytes: std::borrow::Cow<'_, [u8]> = if data.starts_with(&[0x1f, 0x8b]) {
@@ -135,7 +141,7 @@ fn parse_tree_safe(
         std::borrow::Cow::Borrowed(data)
     };
 
-    parse_xml_bytes(&xml_bytes, usvg_options, max_memory_bytes)
+    parse_xml_bytes(&xml_bytes, usvg_options, resolvers, max_memory_bytes)
 }
 
 /// Validate UTF-8, XML nesting, internal entity expansion budget, and
@@ -143,6 +149,7 @@ fn parse_tree_safe(
 fn parse_xml_bytes(
     xml_bytes: &[u8],
     usvg_options: &usvg::Options,
+    resolvers: &usvg::Resolvers<'_>,
     max_memory_bytes: Option<u64>,
 ) -> Result<usvg::Tree, SvgError> {
     use crate::inventory::xml::PrecheckFailure;
@@ -190,7 +197,7 @@ fn parse_xml_bytes(
             let doc = usvg::roxmltree::Document::parse_with_options(text, xml_opt)
                 .map_err(usvg::Error::ParsingFailed)?;
             crate::graph_guard::validate_acyclic(&doc)?;
-            usvg::Tree::from_xmltree(&doc, usvg_options).map_err(SvgError::from)
+            usvg::Tree::from_xmltree(&doc, usvg_options, resolvers).map_err(SvgError::from)
         })
     })
     .unwrap_or(Err(SvgError::TooManyElements))
@@ -215,7 +222,7 @@ fn safe_image_href_resolver(
     const MAX_NESTED_DATA_SVG: usize = 32;
     let default_data = usvg::ImageHrefResolver::default_data_resolver();
     usvg::ImageHrefResolver {
-        resolve_data: Box::new(move |mime, data, opts| {
+        resolve_data: Box::new(move |mime, data, opts, resolvers| {
             if mime == "image/svg+xml" || (mime == "text/plain" && !has_raster_magic(&data)) {
                 if depth >= MAX_NESTED_DATA_SVG {
                     return None;
@@ -229,27 +236,22 @@ fn safe_image_href_resolver(
                     text_rendering: opts.text_rendering,
                     image_rendering: opts.image_rendering,
                     default_size: opts.default_size,
-                    image_href_resolver: safe_image_href_resolver(max_memory_bytes, depth + 1),
-                    #[cfg(feature = "text")]
-                    fontdb: opts.fontdb.clone(),
-                    #[cfg(feature = "text")]
-                    font_resolver: usvg::FontResolver {
-                        select_font: Box::new(|font, db| {
-                            (opts.font_resolver.select_font)(font, db)
-                        }),
-                        select_fallback: Box::new(|c, used_fonts, db| {
-                            (opts.font_resolver.select_fallback)(c, used_fonts, db)
-                        }),
-                    },
                     ..usvg::Options::default()
                 };
-                return parse_tree_safe(&data, &nested_opt, max_memory_bytes)
+                let nested_resolvers = usvg::Resolvers {
+                    image_href: safe_image_href_resolver(max_memory_bytes, depth + 1),
+                    #[cfg(feature = "text")]
+                    font: resolvers.font,
+                    #[cfg(not(feature = "text"))]
+                    font: usvg::Resolvers::default().font,
+                };
+                return parse_tree_safe(&data, &nested_opt, &nested_resolvers, max_memory_bytes)
                     .ok()
                     .map(usvg::ImageKind::SVG);
             }
-            default_data(mime, data, opts)
+            default_data(mime, data, opts, resolvers)
         }),
-        resolve_string: Box::new(|_, _| None),
+        resolve_string: Box::new(|_, _, _| None),
     }
 }
 
@@ -426,13 +428,14 @@ pub(crate) fn check_render(
 ) -> Result<(), SvgError> {
     let usvg_options = usvg::Options {
         dpi: options.dpi,
-        image_href_resolver: usvg::ImageHrefResolver {
-            resolve_data: Box::new(|_, _, _| None),
-            resolve_string: Box::new(|_, _| None),
-        },
         ..usvg::Options::default()
     };
-    let tree = parse_xml_bytes(data, &usvg_options, max_memory_bytes)?;
+    let tree = parse_xml_bytes(
+        data,
+        &usvg_options,
+        &inventory_resolvers(),
+        max_memory_bytes,
+    )?;
     output_plan(&tree, options, max_memory_bytes).map(|_| ())
 }
 
@@ -448,13 +451,26 @@ pub(crate) fn check_nested(
 ) -> Result<(), SvgError> {
     let usvg_options = usvg::Options {
         dpi: options.dpi,
-        image_href_resolver: usvg::ImageHrefResolver {
-            resolve_data: Box::new(|_, _, _| None),
-            resolve_string: Box::new(|_, _| None),
-        },
         ..usvg::Options::default()
     };
-    parse_xml_bytes(data, &usvg_options, max_memory_bytes).map(|_| ())
+    parse_xml_bytes(
+        data,
+        &usvg_options,
+        &inventory_resolvers(),
+        max_memory_bytes,
+    )
+    .map(|_| ())
+}
+
+#[cfg(feature = "inventory")]
+fn inventory_resolvers() -> usvg::Resolvers<'static> {
+    usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _, _| None),
+            resolve_string: Box::new(|_, _, _| None),
+        },
+        ..usvg::Resolvers::default()
+    }
 }
 
 /// Compute output dimensions and transform from SVG size + render options.
@@ -530,15 +546,15 @@ fn check_limits(
     options: &RenderOptions,
     max_memory_bytes: Option<u64>,
 ) -> Result<(), SvgError> {
-    if let Some(max) = options.max_width {
-        if w > max {
-            return Err(zencodec::LimitExceeded::Width { actual: w, max }.into());
-        }
+    if let Some(max) = options.max_width
+        && w > max
+    {
+        return Err(zencodec::LimitExceeded::Width { actual: w, max }.into());
     }
-    if let Some(max) = options.max_height {
-        if h > max {
-            return Err(zencodec::LimitExceeded::Height { actual: h, max }.into());
-        }
+    if let Some(max) = options.max_height
+        && h > max
+    {
+        return Err(zencodec::LimitExceeded::Height { actual: h, max }.into());
     }
     if let Some(max) = options.max_pixels {
         let actual = w as u64 * h as u64;
@@ -560,7 +576,7 @@ fn check_limits(
 /// resvg outputs premultiplied alpha. Most image pipelines expect straight alpha,
 /// so we convert before returning pixel data.
 fn unpremultiply_rgba(data: &mut [u8]) {
-    for pixel in data.chunks_exact_mut(4) {
+    for pixel in data.as_chunks_mut::<4>().0 {
         let a = pixel[3] as u32;
         if a == 0 {
             pixel[0] = 0;

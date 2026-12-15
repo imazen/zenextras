@@ -8,7 +8,7 @@ zenbench::main!(|suite| {
         let image = zenjp2::Image::new(data, &zenjp2::DecodeSettings::default()).unwrap();
         let pixels = u64::from(image.width()) * u64::from(image.height());
         let mut ctx = zenjp2::DecoderContext::default();
-        let check = image.decode(&mut ctx).unwrap().data_u8();
+        let check = image.decode(&mut ctx).unwrap().data_u8().unwrap();
         let expected =
             std::fs::read(path.with_extension("rgb")).expect("lossless RGB fixture reference");
         assert_eq!(check, expected, "{} lossless pixels", path.display());
@@ -25,6 +25,7 @@ zenbench::main!(|suite| {
                             .decode(&mut ctx)
                             .unwrap()
                             .data_u8()
+                            .expect("interleaved JPEG 2000 pixels")
                     })
                 });
             },

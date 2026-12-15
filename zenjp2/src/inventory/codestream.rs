@@ -1,4 +1,4 @@
-//! Codestream marker-segment walk, mirroring hayro-jpeg2000 0.3.5's cursor
+//! Codestream marker-segment walk, mirroring hayro-jpeg2000 0.6's cursor
 //! (`j2c/codestream.rs::read_header`, `j2c/tile.rs::parse_tile_part`).
 //!
 //! hayro parses fixed fields and, for most markers, ignores the segment's
@@ -23,6 +23,7 @@ const COC: u8 = 0x53;
 const QCD: u8 = 0x5C;
 const QCC: u8 = 0x5D;
 const RGN: u8 = 0x5E;
+const POC: u8 = 0x5F;
 const TLM: u8 = 0x55;
 const PLT: u8 = 0x58;
 const PPM: u8 = 0x60;
@@ -193,15 +194,14 @@ fn parse_quant(c: &mut Cur<'_>, csiz: u16, is_qcc: bool) -> Option<u16> {
 /// A packed-header segment: its sequence index and where the packet headers
 /// are.
 enum Packed {
-    /// PPM: one header stream per tile-part (each `Nppm` chunk), in order.
-    Ppm(u8, Vec<Range<u64>>),
+    /// PPM payload after Zppm. A packet header stream can span segments.
+    Ppm(u8, Range<u64>),
     /// PPT: the headers of one tile-part.
     Ppt(u8, Range<u64>),
 }
 
 /// PPM / PPT after the marker: both read their whole declared payload
-/// (`ppm_marker` walks the packet list inside it, `ppt_marker` takes the
-/// bytes after Zppt).
+/// and expose the bytes after Zppm or Zppt.
 fn parse_packed(c: &mut Cur<'_>, is_ppm: bool) -> Option<Packed> {
     let l = c.u16()?.checked_sub(2)?;
     let start = c.pos;
@@ -213,19 +213,72 @@ fn parse_packed(c: &mut Cur<'_>, is_ppm: bool) -> Option<Packed> {
         end,
     };
     let seq = r.u8()?;
-    if is_ppm {
-        let mut chunks = Vec::new();
-        while r.pos < r.end {
-            let n = r.u16()?;
-            let s = r.pos;
-            r.take(u64::from(n))?;
-            chunks.try_reserve(1).ok()?;
-            chunks.push(s..r.pos);
-        }
-        Some(Packed::Ppm(seq, chunks))
+    let payload = r.pos..end;
+    Some(if is_ppm {
+        Packed::Ppm(seq, payload)
     } else {
-        Some(Packed::Ppt(seq, r.pos..end))
+        Packed::Ppt(seq, payload)
+    })
+}
+
+/// Walk the logical PPM stream in Zppm order while retaining file ranges.
+fn ppm_headers(
+    data: &[u8],
+    mut segments: Vec<(u8, usize, Range<u64>)>,
+    packed: &mut [PackedSeg],
+) -> Option<Vec<Vec<Range<u64>>>> {
+    segments.sort_by_key(|(seq, _, _)| *seq);
+    let mut spans = segments
+        .into_iter()
+        .filter(|(_, _, r)| !r.is_empty())
+        .map(|(_, index, r)| (index, r))
+        .peekable();
+    let mut headers = Vec::new();
+    while let Some((_, first)) = spans.peek() {
+        let start = first.start;
+        let mut len = [0; 4];
+        let mut offset = 0;
+        take_ppm(&mut spans, 4, |_, r| {
+            let field = &data[r.start as usize..r.end as usize];
+            len[offset..offset + field.len()].copy_from_slice(field);
+            offset += field.len();
+            Some(())
+        })?;
+        let len = u32::from_be_bytes(len);
+        let mut fragments = Vec::new();
+        take_ppm(&mut spans, u64::from(len), |index, r| {
+            packed[index].streams.try_reserve(1).ok()?;
+            packed[index].streams.push(r.clone());
+            fragments.try_reserve(1).ok()?;
+            fragments.push(r);
+            Some(())
+        })?;
+        if len == 0 {
+            // Preserve this tile-part's entry and the presence of packed headers.
+            fragments.push(start..start);
+        }
+        headers.try_reserve(1).ok()?;
+        headers.push(fragments);
     }
+    Some(headers)
+}
+
+fn take_ppm(
+    spans: &mut core::iter::Peekable<impl Iterator<Item = (usize, Range<u64>)>>,
+    mut len: u64,
+    mut visit: impl FnMut(usize, Range<u64>) -> Option<()>,
+) -> Option<()> {
+    while len > 0 {
+        let (index, span) = spans.peek_mut()?;
+        let n = len.min(span.end - span.start);
+        visit(*index, span.start..span.start + n)?;
+        span.start += n;
+        len -= n;
+        if span.is_empty() {
+            spans.next();
+        }
+    }
+    Some(())
 }
 
 struct SizOut {
@@ -303,6 +356,7 @@ fn parse_siz(c: &mut Cur<'_>) -> Option<SizOut> {
 /// Everything the walk learns about one tile.
 #[derive(Default)]
 struct TileAcc {
+    has_poc: bool,
     ovr: Vec<Ovr>,
     parts: Vec<Tp>,
     /// Last COD/QCD (comp 0) and COC/QCC part per component in this tile's
@@ -354,8 +408,9 @@ struct Cs {
     cod: Option<Cod>,
     coc: BTreeMap<u16, (u8, Params)>,
     qcd_seen: bool,
-    /// PPM segments in file order: (Zppm, per-tile-part header streams).
-    ppm: Vec<(u8, Vec<Range<u64>>)>,
+    has_poc: bool,
+    /// PPM segments in file order: (Zppm, packed segment index, payload).
+    ppm: Vec<(u8, usize, Range<u64>)>,
     /// Tile-parts started so far (hayro's `tile_part_idx`, which picks the
     /// PPM entry).
     tp_count: usize,
@@ -378,6 +433,8 @@ fn marker_name(code: u8) -> &'static str {
         COC => "COC",
         QCD => "QCD",
         QCC => "QCC",
+        RGN => "RGN",
+        POC => "POC",
         _ => "marker",
     }
 }
@@ -447,6 +504,7 @@ impl Walker<'_> {
             cod: None,
             coc: BTreeMap::new(),
             qcd_seen: false,
+            has_poc: false,
             ppm: Vec::new(),
             tp_count: 0,
             cur_ppt: Vec::new(),
@@ -465,7 +523,7 @@ impl Walker<'_> {
         if let Some(why) = bad_siz {
             append_detail(
                 &mut siz_part,
-                &format!("hayro-jpeg2000 0.3.5 fails the decode here: {why}"),
+                &format!("hayro-jpeg2000 0.6 fails the decode here: {why}"),
             );
         }
         self.push(parent, siz_part)?;
@@ -501,7 +559,7 @@ impl Walker<'_> {
         if cs.cod.is_none() || !cs.qcd_seen {
             let why = if cs.cod.is_none() { "COD" } else { "QCD" };
             let note =
-                format!("hayro-jpeg2000 0.3.5 fails the decode here: no {why} in the main header");
+                format!("hayro-jpeg2000 0.6 fails the decode here: no {why} in the main header");
             if let Some(p) = self.inv.get(soc) {
                 let d = match &p.detail() {
                     Some(d) => format!("{d}; {note}"),
@@ -568,8 +626,11 @@ impl Walker<'_> {
             return Ok(Flow::Next(pos + 2));
         }
         let allowed = match scope {
-            Scope::Main => matches!(code, COD | COC | QCD | QCC | RGN | TLM | COM | PPM | CRG),
-            Scope::Tile(_) => matches!(code, COD | COC | QCD | QCC | PPT | PLT | COM),
+            Scope::Main => matches!(
+                code,
+                COD | COC | QCD | QCC | RGN | POC | TLM | COM | PPM | CRG
+            ),
+            Scope::Tile(_) => matches!(code, COD | COC | QCD | QCC | RGN | POC | PPT | PLT | COM),
         };
         let mut c = Cur {
             d: self.data,
@@ -625,14 +686,14 @@ impl Walker<'_> {
                 (
                     Disposition::Skipped,
                     format!(
-                        "{name} is not valid in this header; hayro-jpeg2000 0.3.5 fails the decode here"
+                        "{name} is not valid in this header; hayro-jpeg2000 0.6 fails the decode here"
                     ),
                 )
             } else {
                 (
                     Disposition::Unknown,
                     format!(
-                        "unrecognised marker 0xFF{code:02X}; hayro-jpeg2000 0.3.5 fails the decode here"
+                        "unrecognised marker 0xFF{code:02X}; hayro-jpeg2000 0.6 fails the decode here"
                     ),
                 )
             };
@@ -662,6 +723,25 @@ impl Walker<'_> {
                 idx = i;
                 (None, None)
             }),
+            RGN => (|| {
+                c.u16()?;
+                idx = if cs.csiz < 257 {
+                    u16::from(c.u8()?)
+                } else {
+                    c.u16()?
+                };
+                c.take(2)?;
+                Some((None, None))
+            })(),
+            POC => (|| {
+                let width = if cs.csiz < 257 { 7 } else { 9 };
+                let length = c.u16()?.checked_sub(2)?;
+                let payload = c.take(u64::from(length))?;
+                payload
+                    .chunks_exact(width)
+                    .all(|entry| entry[width - 1] <= 4)
+                    .then_some((None, None))
+            })(),
             PPM | PPT => parse_packed(&mut c, code == PPM).map(|p| {
                 packed = Some(p);
                 (None, None)
@@ -676,7 +756,7 @@ impl Walker<'_> {
             )?;
             return Ok(Flow::Stop);
         };
-        if matches!(code, COC | QCC) && usize::from(idx) >= usize::from(cs.csiz) {
+        if matches!(code, COC | QCC | RGN) && usize::from(idx) >= usize::from(cs.csiz) {
             self.fatal_rest(
                 parent,
                 pos..end,
@@ -723,9 +803,14 @@ impl Walker<'_> {
                 "PPT packed packet headers".into(),
             ),
             RGN => (
-                Disposition::Skipped,
+                Disposition::Structure,
                 None,
-                "RGN region of interest, skipped".into(),
+                "RGN region of interest coding style and shift".into(),
+            ),
+            POC => (
+                Disposition::Structure,
+                None,
+                "POC packet progression order changes".into(),
             ),
             TLM => (
                 Disposition::Skipped,
@@ -773,7 +858,7 @@ impl Walker<'_> {
         };
         if let Some(d) = declared
             && d != seg_end
-            && matches!(code, COD | COC | QCD | QCC)
+            && matches!(code, COD | COC | QCD | QCC | RGN)
         {
             detail.push_str(&format!(
                 "; L={} but hayro parses {} bytes after the marker",
@@ -824,14 +909,16 @@ impl Walker<'_> {
                 }
             }
             (Scope::Main, QCD) => cs.qcd_seen = true,
+            (Scope::Main, POC) => cs.has_poc = true,
+            (Scope::Tile(t), POC) => cs.tiles.entry(t).or_default().has_poc = true,
             (Scope::Main, PPM) => {
-                if let Some(Packed::Ppm(seq, chunks)) = packed {
+                if let Some(Packed::Ppm(seq, payload)) = packed {
+                    cs.ppm.push((seq, cs.packed.len(), payload));
                     cs.packed.push(PackedSeg {
                         id,
-                        streams: chunks.clone(),
+                        streams: Vec::new(),
                         fill: Disposition::Structure,
                     });
-                    cs.ppm.push((seq, chunks));
                 }
             }
             (Scope::Tile(t), COD) => {
@@ -846,11 +933,11 @@ impl Walker<'_> {
             }
             (Scope::Tile(_), PPT) => {
                 // `PpmPptConflict`: PPT with non-empty PPM packets fails.
-                if cs.ppm.iter().any(|(_, c)| c.iter().any(|r| !r.is_empty())) {
+                if cs.ppm.iter().any(|(_, _, payload)| !payload.is_empty()) {
                     self.inv.set_disposition(id, Disposition::Malformed);
                     self.inv.set_detail(
                         id,
-                        "hayro-jpeg2000 0.3.5 fails the decode here: PPT together with PPM",
+                        "hayro-jpeg2000 0.6 fails the decode here: PPT together with PPM",
                     );
                     self.dead = true;
                     cs.packed.push(PackedSeg {
@@ -913,7 +1000,7 @@ impl Walker<'_> {
             self.push(
                 parent,
                 sot_part.with_detail(format!(
-                    "{detail}; hayro-jpeg2000 0.3.5 fails the decode here: tile index outside the grid"
+                    "{detail}; hayro-jpeg2000 0.6 fails the decode here: tile index outside the grid"
                 )),
             )?;
             self.dead = true;
@@ -987,7 +1074,7 @@ impl Walker<'_> {
                         Disposition::Malformed,
                     )
                     .with_detail(
-                        "hayro-jpeg2000 0.3.5 fails the decode here: tile-part length runs past \
+                        "hayro-jpeg2000 0.6 fails the decode here: tile-part length runs past \
                          the codestream",
                     ),
                 )?;
@@ -1019,27 +1106,39 @@ impl Walker<'_> {
             geo,
             cod,
             coc,
-            mut ppm,
+            ppm,
+            has_poc,
             tiles,
-            packed,
+            mut packed,
             ..
         } = cs;
         let mut hdr_use: BTreeMap<u64, HdrUse> = BTreeMap::new();
-        // `read_header`: PPM segments sorted by Zppm, their packets in order,
-        // empty ones dropped; tile-part N takes entry N.
-        ppm.sort_by_key(|(seq, _)| *seq);
-        let ppm: Vec<Range<u64>> = ppm
-            .into_iter()
-            .flat_map(|(_, c)| c)
-            .filter(|r| !r.is_empty())
-            .collect();
-        for (tile_idx, acc) in tiles {
+        let ppm_slots: Vec<_> = ppm.iter().map(|(_, index, _)| *index).collect();
+        let ppm = ppm_headers(self.data, ppm, &mut packed);
+        if ppm.is_none() {
+            for index in ppm_slots {
+                let segment = &mut packed[index];
+                segment.streams.clear();
+                segment.fill = Disposition::Malformed;
+                self.inv.set_disposition(segment.id, Disposition::Malformed);
+                self.inv
+                    .set_detail(segment.id, "truncated PPM packet header stream");
+            }
+        }
+        for (tile_idx, mut acc) in tiles {
+            if ppm.is_none() {
+                for part in &mut acc.parts {
+                    part.dead = true;
+                }
+            }
             let ranges: Vec<packets::TpIn> = acc
                 .parts
                 .iter()
                 .map(|t| {
                     let mut headers = t.ppt.clone();
-                    headers.extend(ppm.get(t.tp_idx).cloned());
+                    if let Some(stream) = ppm.as_ref().and_then(|packets| packets.get(t.tp_idx)) {
+                        headers.extend(stream.iter().cloned());
+                    }
                     packets::TpIn {
                         data: t.data.clone(),
                         headers,
@@ -1053,6 +1152,10 @@ impl Walker<'_> {
             {
                 Err(packets::Unwalked::other(
                     "the decode fails earlier in the codestream",
+                ))
+            } else if has_poc || acc.has_poc {
+                Err(packets::Unwalked::other(
+                    "POC progression overrides prevent verifying packet boundaries",
                 ))
             } else if let (Some(geo), Some(cod)) = (&geo, &cod) {
                 match tile_cfg(geo, cod, &coc, &acc.ovr) {

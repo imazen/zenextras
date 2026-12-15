@@ -49,16 +49,16 @@ fn render_scale_1x() {
 }
 
 #[test]
-fn render_text_at_72_dpi_preserves_rgba_bytes() {
+fn render_text_at_72_dpi_matches_reference_rgba_bytes() {
     let page = render_page(&test_pdf(), 0, &RenderBounds::Dpi(72.0)).unwrap();
     let view = page.buffer.as_view();
     let rgba = view.as_contiguous_bytes().unwrap();
-    // FNV-1a over all RGBA bytes from the unhinted Hayro 0.8 render.
+    // FNV-1a over all RGBA bytes from the Hayro 0.10 default render.
     let hash = rgba.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
     });
     assert_eq!((view.width(), view.height()), (595, 841));
-    assert_eq!(hash, 0x8dc7_c74d_d007_d9a6);
+    assert_eq!(hash, 0xf41a_d9fd_de16_27fc);
 }
 
 #[test]

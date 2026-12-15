@@ -1,4 +1,4 @@
-//! Pixel-accuracy and feature tests for `zenjp2` with `hayro-jpeg2000 0.4.1`:
+//! Pixel-accuracy and feature tests for `zenjp2` with `hayro-jpeg2000`:
 //! - 8-bit RGB JP2 and J2K pixel parity against `ffmpeg` (when installed)
 //! - Channel definition (`cdef`) channel reordering (BGR -> RGB)
 //! - Palette (`pclr` + `cmap`) resolution with 8-bit and >8-bit (12-bit) columns

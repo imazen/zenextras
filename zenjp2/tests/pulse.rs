@@ -5,10 +5,8 @@
 //! - A one-shot stop at any later poll, including the poll between parsing the
 //!   codestream header and decoding the image, still ends the decode with its
 //!   reason.
-//! - Every arm polls at the same checkpoints, all between native calls:
-//!   hayro-jpeg2000's `Image::new` and `decode` take no stop, so a stop raised
-//!   while it decodes is seen once the decode returns. (The fixtures are both
-//!   16x16, so no larger-image control here; PDF and SVG have one.)
+//! - Every arm polls at the same checkpoints, including Hayro's decode
+//!   and interleave callbacks. A callback keeps the first stop reason.
 //! - An unstopped pulse leaves the pixels byte-identical to hayro-jpeg2000's own.
 #![cfg(feature = "zencodec")]
 
@@ -28,10 +26,9 @@ use zenjp2::Jp2DecoderConfig;
 const JP2: &[u8] = include_bytes!("fixtures/test.jp2");
 const J2K: &[u8] = include_bytes!("fixtures/test.j2k");
 
-/// Polls a decode makes, all between native calls: when the decoder is built,
-/// when the decode starts, and between hayro-jpeg2000 parsing the header and
-/// decoding the codestream.
-const CHECKPOINTS: usize = 3;
+/// Both fixtures carry the same codestream. This covers the three admission
+/// polls, Hayro's checkpoints and the final output check.
+const CHECKPOINTS: usize = 383;
 
 /// Counts its polls; poll number `at` (from 0) returns `reason` and every
 /// other poll passes. `usize::MAX` never stops.
@@ -181,7 +178,7 @@ fn an_unstopped_pulse_changes_nothing() {
         let decoded = native.decode(&mut context).unwrap();
         let components = decoded.components();
         let mut bytes = vec![0u8; components[0].samples().len() * components.len()];
-        decoded.store_u8_into(&mut bytes);
+        decoded.store_u8_into(&mut bytes).unwrap();
         let expected: Image = (w, h, bytes);
         let plain = Jp2DecoderConfig::new()
             .job()

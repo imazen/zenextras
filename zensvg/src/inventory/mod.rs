@@ -352,6 +352,7 @@ pub(crate) const SHALLOW: usize = 200;
 pub(crate) const MAX_PARSE_NESTING: usize = 8192;
 
 /// Stack for parsing documents nested deeper than [`SHALLOW`].
+#[cfg(not(target_family = "wasm"))]
 const DEEP_STACK: usize = 256 << 20;
 
 /// Decompressed bytes of an SVGZ document that are mapped and checked.
@@ -1345,7 +1346,7 @@ mod imp {
 
         fn check_stop(&mut self) -> Result<(), InvError> {
             self.steps += 1;
-            if self.steps % 1024 == 0 {
+            if self.steps.is_multiple_of(1024) {
                 self.job.stop.check().map_err(InvError::Stopped)?;
             }
             Ok(())
