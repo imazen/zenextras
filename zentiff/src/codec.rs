@@ -530,7 +530,7 @@ impl zencodec::encode::Encoder for TiffCodecEncoder {
 ///
 /// TIFF carries color through ICC. The plan is based on the active samples
 /// and can keep an existing profile or synthesize an RGB or gray profile.
-fn lower_metadata(
+pub(crate) fn lower_metadata(
     meta: Option<&Metadata>,
     policy: &EncodePolicy,
     spec: &PixelFormat,
@@ -1060,7 +1060,7 @@ impl zencodec::decode::Decode for TiffCodecDecoder<'_> {
 // ══════════════════════════════════════════════════════════════════════
 
 /// Convert a [`TiffInfo`] into a [`zencodec::ImageInfo`].
-fn tiff_info_to_image_info(tiff: &TiffInfo) -> ImageInfo {
+pub(crate) fn tiff_info_to_image_info(tiff: &TiffInfo) -> ImageInfo {
     let has_alpha = crate::decode::descriptor_for_info(tiff)
         .is_ok_and(|spec| spec.layout().order().has_alpha_slot());
 
@@ -1081,14 +1081,14 @@ fn tiff_info_to_image_info(tiff: &TiffInfo) -> ImageInfo {
         .with_source_encoding_details(TiffSourceEncoding);
 
     // Multi-page TIFF
-    if let Some(page_count) = tiff.page_count
-        && page_count > 1
-    {
+    if tiff.primary_pages > 1 {
         info = info.with_sequence(ImageSequence::Multi {
-            image_count: Some(page_count),
+            image_count: Some(tiff.primary_pages),
             random_access: true,
         });
     }
+
+    info.supplements.pyramid = tiff.pyramid;
 
     // Resolution
     if let Some((x_dpi, y_dpi)) = tiff.dpi {

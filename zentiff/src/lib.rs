@@ -53,9 +53,13 @@ whereat::define_at_crate_info!();
 mod alloc_util;
 #[cfg(feature = "zencodec")]
 pub mod codec;
+#[cfg(feature = "collections")]
+pub mod collection;
 mod decode;
 mod encode;
 mod error;
+#[cfg(feature = "fax")]
+mod fax;
 #[cfg(feature = "inventory")]
 mod inventory;
 #[cfg(feature = "zenjpeg")]

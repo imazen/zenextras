@@ -80,6 +80,23 @@ status: `LimitExceeded` → `413`, `Unsupported` → `415`,
 > conservative *estimate*; for untrusted input pair it with `with_max_pixels` /
 > `with_max_width` / `with_max_height`.
 
+### Selecting TIFF images
+
+Enable `collections` and register `zentiff::collection::TiffCollectionFactory::new()`
+with `zencodec::CodecSet::with_collection`. Open a resident TIFF as
+`Composition::Composited`. The cursor follows the page chain in file order.
+Use `children` for SubIFDs, `describe` for stored dimensions and orientation,
+and `decode` with an `ImageId` to read a complete image. Shared SubIFDs keep the
+same ID under each parent. Reduced-resolution IFDs and transparency masks are
+excluded from the page cursor. The still-image probe sets `Supplements::pyramid`
+when it sees reduced-resolution pages or immediate reduced SubIFDs.
+
+Opening checks the image graph before decoding pixels. The defaults admit up
+to 120 million pixels per image and 480 million across distinct image IFDs.
+Resource limits can set these caps and bound resident input size and image
+dimensions. Structural caps are 4,096 directories, 262,144 entries, 16,384
+SubIFD offsets and 64 nested SubIFD links.
+
 ## Decode support
 
 All color types and sample depths handled by the `tiff` crate:
