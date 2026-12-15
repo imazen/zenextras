@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zentiff.txt 112 lines (supported surface) | zentiff.features.txt 45 added (features: all-codecs,collections,deflate,fax,inventory,jpeg,lzw,std,webp,zencodec,zenjpeg,zstd) | zentiff.internal.txt 22 lines (9 hidden + 38 excluded-feature)
+# files: zentiff.txt 112 lines (supported surface) | zentiff.features.txt 46 added (features: all-codecs,collections,deflate,fax,inventory,jpeg,lzw,std,webp,zencodec,zenjpeg,zstd) | zentiff.internal.txt 22 lines (9 hidden + 38 excluded-feature)
 
 ## summary
 #
