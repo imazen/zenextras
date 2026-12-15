@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenexr.txt 25 lines (supported surface) | zenexr.features.txt 4 added (features: inventory,zencodec) | zenexr.internal.txt 0 lines (0 hidden + 0 excluded-feature)
+# files: zenexr.txt 25 lines (supported surface) | zenexr.features.txt 6 added (features: inventory,zencodec) | zenexr.internal.txt 0 lines (0 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -14,7 +14,7 @@
 #   pub types (struct/enum/trait/alias)         4
 #   inherent methods                            9
 #   enum variants                               5
-#   trait roster entries (type × trait)         8
+#   trait roster entries (type × trait)        14
 #   auto-trait-complete types                   1
 #   auto-trait exceptions                       2
 #
@@ -39,18 +39,18 @@ pub fn ExrDecoderConfig::with_max_output_bytes(self, u64) -> Self
 pub fn ExrDecoderConfig::with_max_pixels(self, u64) -> Self
 pub struct ExrImage
 pub fn ExrImage::header(&self) -> &exr::meta::header::Header
-pub fn ExrImage::into_pixels(self) -> zenpixels::buffer::PixelBuf
-pub fn ExrImage::pixels(&self) -> &zenpixels::buffer::PixelBuf
+pub fn ExrImage::into_pixels(self) -> zenpixels::pixel::buf::PixelBuf
+pub fn ExrImage::pixels(&self) -> &zenpixels::pixel::buf::PixelBuf
 pub type Result<T> = core::result::Result<T, whereat::at::At<ExrError>>
 
 ## trait impls (3 types)
 
-ExrDecoderConfig: Clone, Debug, Default
-ExrError: Debug, Display, Error, From<exr::error::Error>
-ExrImage: Debug
+ExrDecoderConfig: Clone, Debug, Default, Forget, Move
+ExrError: Debug, Display, Error, Forget, From<exr::error::Error>, Move
+ExrImage: Debug, Forget, Move
 
 ## auto traits
 
 1 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
-ExrError: !RefUnwindSafe !UnwindSafe
-ExrImage: !RefUnwindSafe !UnwindSafe
+ExrError: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+ExrImage: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe

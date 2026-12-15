@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenpdf.txt 81 lines (supported surface) | zenpdf.features.txt 0 added (features: inventory,zencodec) | zenpdf.internal.txt 2 lines (2 hidden + 0 excluded-feature)
+# files: zenpdf.txt 84 lines (supported surface) | zenpdf.features.txt 0 added (features: inventory,zencodec) | zenpdf.internal.txt 2 lines (2 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -17,9 +17,9 @@
 #   inherent methods                            6
 #   struct fields                              27
 #   enum variants                              22
-#   trait roster entries (type × trait)        30
-#   auto-trait-complete types                   6
-#   auto-trait exceptions                       2
+#   trait roster entries (type × trait)        46
+#   auto-trait-complete types                   4
+#   auto-trait exceptions                       4
 #
 # per-module pub lines:
 #   (root)                           70
@@ -97,19 +97,22 @@ pub fn render_page(&[u8], u32, &RenderBounds) -> Result<RenderedPage>
 pub fn render_pages(&[u8], &PdfConfig) -> Result<alloc::vec::Vec<RenderedPage>>
 pub type Result<T> = core::result::Result<T, PdfError>
 
-## trait impls (8 types)
+## trait impls (9 types)
 
-PageSelection: Clone, Debug, Default
-PdfCollectionFactory: Clone, Debug, Default, zencodec::collection::factory::CollectionFactory
-PdfConfig: Clone, Debug, Default
-PdfDecoderConfig: Clone, Debug, Default, zencodec::traits::decoding::DecoderConfig
-PdfError: Debug, Display, Error, From<whereat::at::At<zenpixels::pixel_ops::BufferError>>, From<zencodec::capabilities::UnsupportedOperation>, From<zencodec::limits::LimitExceeded>, zencodec::error::CategorizedError
-RenderBounds: Clone, Copy, Debug, Default
-RenderLimits: Clone, Copy, Debug, Default
+PageSelection: Clone, Debug, Default, Forget, Move
+PdfCollectionFactory: Clone, Debug, Default, Forget, Move, zencodec::collection::factory::CollectionFactory
+PdfConfig: Clone, Debug, Default, Forget, Move
+PdfDecoderConfig: Clone, Debug, Default, Forget, Move, zencodec::traits::decoding::DecoderConfig
+PdfError: Debug, Display, Error, Forget, From<whereat::at::At<zenpixels::pixel_ops::BufferError>>, From<zencodec::capabilities::UnsupportedOperation>, From<zencodec::limits::LimitExceeded>, Move, zencodec::error::CategorizedError
+RenderBounds: Clone, Copy, Debug, Default, Forget, Move
+RenderLimits: Clone, Copy, Debug, Default, Forget, Move
+RenderedPage: Forget, Move
 whereat::at::At<zencodec::error::CodecError>: From<PdfError>
 
 ## auto traits
 
-6 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
-PdfError: !RefUnwindSafe !UnwindSafe
-RenderedPage: !RefUnwindSafe !UnwindSafe
+4 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+PageSelection: !Freeze !Send !Sync !Unpin !UnwindSafe
+PdfConfig: !Freeze !Send !Sync !Unpin !UnwindSafe
+PdfError: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+RenderedPage: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe

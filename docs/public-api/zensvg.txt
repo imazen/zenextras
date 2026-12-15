@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zensvg.txt 121 lines (supported surface) | zensvg.features.txt 33 added (features: inventory,optimize,std,text) | zensvg.internal.txt 1 lines (1 hidden + 0 excluded-feature)
+# files: zensvg.txt 127 lines (supported surface) | zensvg.features.txt 33 added (features: inventory,optimize,std,text) | zensvg.internal.txt 1 lines (1 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -17,9 +17,9 @@
 #   inherent methods                           18
 #   struct fields                              40
 #   enum variants                              34
-#   trait roster entries (type × trait)        23
-#   auto-trait-complete types                   5
-#   auto-trait exceptions                       2
+#   trait roster entries (type × trait)        37
+#   auto-trait-complete types                   1
+#   auto-trait exceptions                       6
 #
 # per-module pub lines:
 #   (root)                           55
@@ -142,18 +142,24 @@ pub fn render_tree(&usvg::tree::Tree, &render::RenderOptions) -> core::result::R
 pub fn svg_dimensions(&[u8], &render::RenderOptions) -> core::result::Result<(u32, u32), error::SvgError> [also: render]
 pub fn svg_format() -> zencodec::format::ImageFormat [also: format]
 
-## trait impls (7 types)
+## trait impls (9 types)
 
-codec::SvgDecodeJob: zencodec::traits::decoding::DecodeJob<'a>
+codec::SvgDecodeJob: Forget, Move, zencodec::traits::decoding::DecodeJob<'a>
 codec::SvgDecoder<'_>: zencodec::traits::decoder::Decode
-codec::SvgDecoderConfig: Clone, Debug, Default, zencodec::traits::decoding::DecoderConfig
-error::SvgError: Debug, Display, Error, From<enough::reason::StopReason>, From<usvg::parser::Error>, From<zencodec::capabilities::UnsupportedOperation>, From<zencodec::limits::LimitExceeded>, zencodec::error::CategorizedError
-render::FitMode: Clone, Copy, Debug, Default, PartialEq
-render::RenderOptions: Clone, Debug, Default
+codec::SvgDecoder<'a>: Forget, Move
+codec::SvgDecoderConfig: Clone, Debug, Default, Forget, Move, zencodec::traits::decoding::DecoderConfig
+error::SvgError: Debug, Display, Error, Forget, From<enough::reason::StopReason>, From<usvg::parser::Error>, From<zencodec::capabilities::UnsupportedOperation>, From<zencodec::limits::LimitExceeded>, Move, zencodec::error::CategorizedError
+render::FitMode: Clone, Copy, Debug, Default, Forget, Move, PartialEq
+render::RenderOptions: Clone, Debug, Default, Forget, Move
+render::RenderOutput: Forget, Move
 whereat::at::At<zencodec::error::CodecError>: From<error::SvgError>
 
 ## auto traits
 
-5 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
-codec::SvgDecodeJob: !RefUnwindSafe !UnwindSafe
-codec::SvgDecoder<'a>: !RefUnwindSafe !UnwindSafe
+1 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+codec::SvgDecodeJob: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+codec::SvgDecoder<'a>: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+codec::SvgDecoderConfig: !Freeze !Send !Sync !Unpin !UnwindSafe
+error::SvgError: !Freeze !Send !Sync !Unpin !UnwindSafe
+render::RenderOptions: !Freeze !Send !Sync !Unpin !UnwindSafe
+render::RenderOutput: !Freeze !Send !Sync !Unpin !UnwindSafe

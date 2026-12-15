@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zentiff.txt 112 lines (supported surface) | zentiff.features.txt 45 added (features: all-codecs,collections,deflate,fax,inventory,jpeg,lzw,std,webp,zencodec,zenjpeg,zstd) | zentiff.internal.txt 22 lines (9 hidden + 38 excluded-feature)
+# files: zentiff.txt 116 lines (supported surface) | zentiff.features.txt 47 added (features: all-codecs,collections,deflate,fax,inventory,jpeg,lzw,std,webp,zencodec,zenjpeg,zstd) | zentiff.internal.txt 17 lines (7 hidden + 42 excluded-feature)
 
 ## summary
 #
@@ -17,9 +17,9 @@
 #   inherent methods                            9
 #   struct fields                              42
 #   enum variants                              16
-#   trait roster entries (type × trait)        35
-#   auto-trait-complete types                   9
-#   auto-trait exceptions                       2
+#   trait roster entries (type × trait)        57
+#   auto-trait-complete types                   5
+#   auto-trait exceptions                       6
 #
 # per-module pub lines:
 #   (root)                           71
@@ -128,20 +128,24 @@ pub type Result<T> = core::result::Result<T, whereat::at::At<TiffError>>
 
 ## trait impls (11 types)
 
-Compression: Clone, Copy, Debug, Default, Eq, PartialEq
-Predictor: Clone, Copy, Debug, Default, Eq, PartialEq
-TiffDecodeConfig: Clone, Debug, Default
-TiffDecodeOutput: Debug
-TiffEncodeConfig: Clone, Debug, Default
-TiffError: Debug, Display, Error, From<enough::reason::StopReason>, From<tiff::error::TiffError>, From<zenpixels::pixel_ops::BufferError>
-TiffInfo: Clone, Debug
-sweep::SweepAxes: Clone, Debug
-sweep::SweepCell: Clone, Debug
-sweep::SweepPlan: Clone, Debug
-sweep::SweepVariant: Clone, Debug
+Compression: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
+Predictor: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
+TiffDecodeConfig: Clone, Debug, Default, Forget, Move
+TiffDecodeOutput: Debug, Forget, Move
+TiffEncodeConfig: Clone, Debug, Default, Forget, Move
+TiffError: Debug, Display, Error, Forget, From<enough::reason::StopReason>, From<tiff::error::TiffError>, From<zenpixels::pixel_ops::BufferError>, Move
+TiffInfo: Clone, Debug, Forget, Move
+sweep::SweepAxes: Clone, Debug, Forget, Move
+sweep::SweepCell: Clone, Debug, Forget, Move
+sweep::SweepPlan: Clone, Debug, Forget, Move
+sweep::SweepVariant: Clone, Debug, Forget, Move
 
 ## auto traits
 
-9 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
-TiffDecodeOutput: !RefUnwindSafe !UnwindSafe
-TiffError: !RefUnwindSafe !UnwindSafe
+5 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+TiffDecodeOutput: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+TiffError: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+TiffInfo: !Freeze !Send !Sync !Unpin !UnwindSafe
+sweep::SweepAxes: !Freeze !Send !Sync !Unpin !UnwindSafe
+sweep::SweepCell: !Freeze !Send !Sync !Unpin !UnwindSafe
+sweep::SweepPlan: !Freeze !Send !Sync !Unpin !UnwindSafe
