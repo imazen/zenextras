@@ -25,7 +25,7 @@ features = ["all-codecs"]
 members = ["."]
 
 [patch.crates-io]
-tiff = { git = "https://github.com/lilith/image-tiff", rev = "6856a860346265947d9049f4d2019aad5beb562f" }
+tiff = { git = "https://github.com/lilith/image-tiff", rev = "1c95946ea9688afb640ed8c100854f644a6be9f7" }
 
 [[bin]]
 name = "fuzz_decode"
