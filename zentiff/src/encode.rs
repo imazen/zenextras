@@ -2,8 +2,9 @@
 
 use alloc::vec::Vec;
 use enough::Stop;
+use tiff::tags::{ExtraSamples, Tag};
 use whereat::{ResultAtExt, at};
-use zenpixels::{ChannelOrder, PixelFormat, PixelView, SampleType};
+use zenpixels::{AlphaMode, ChannelOrder, PixelFormat, PixelView, SampleType};
 
 use crate::error::{Result, TiffError};
 
@@ -561,6 +562,7 @@ fn write_image<W: std::io::Write + std::io::Seek, K: tiff::encoder::TiffKind>(
 
     let layout = desc.layout().order();
     let ct = desc.layout().sample();
+    let alpha = tiff_alpha_sample(desc);
 
     match (layout, ct) {
         // Gray
@@ -581,19 +583,19 @@ fn write_image<W: std::io::Write + std::io::Seek, K: tiff::encoder::TiffKind>(
 
         // GrayAlpha — the tiff crate has no dedicated gray+alpha colortype, but
         // a 2-samples-per-pixel image is expressed by writing the Gray colortype
-        // and adding one `ExtraSamples = UnassociatedAlpha` channel. The
+        // and adding one alpha channel with `ExtraSamples`. The
         // interleaved (gray, alpha) data is written verbatim — no widening to
         // RGBA, so the file carries 2 samples/pixel instead of 4.
         (ChannelOrder::GrayAlpha, SampleType::U8) => {
-            write_graya_image::<_, _, colortype::Gray8>(enc, width, height, data)?;
+            write_with_alpha::<_, _, colortype::Gray8>(enc, width, height, data, alpha)?;
         }
         (ChannelOrder::GrayAlpha, SampleType::U16) => {
             let samples = as_u16_slice(data)?;
-            write_graya_image::<_, _, colortype::Gray16>(enc, width, height, &samples)?;
+            write_with_alpha::<_, _, colortype::Gray16>(enc, width, height, &samples, alpha)?;
         }
         (ChannelOrder::GrayAlpha, SampleType::F32) => {
             let samples = as_f32_slice(data)?;
-            write_graya_image::<_, _, colortype::Gray32Float>(enc, width, height, &samples)?;
+            write_with_alpha::<_, _, colortype::Gray32Float>(enc, width, height, &samples, alpha)?;
         }
 
         // RGB
@@ -614,18 +616,15 @@ fn write_image<W: std::io::Write + std::io::Seek, K: tiff::encoder::TiffKind>(
 
         // RGBA
         (ChannelOrder::Rgba, SampleType::U8) => {
-            enc.write_image::<colortype::RGBA8>(width, height, data)
-                .map_err(|e| at!(TiffError::from(e)))?;
+            write_with_alpha::<_, _, colortype::RGBA8>(enc, width, height, data, alpha)?;
         }
         (ChannelOrder::Rgba, SampleType::U16) => {
             let samples = as_u16_slice(data)?;
-            enc.write_image::<colortype::RGBA16>(width, height, &samples)
-                .map_err(|e| at!(TiffError::from(e)))?;
+            write_with_alpha::<_, _, colortype::RGBA16>(enc, width, height, &samples, alpha)?;
         }
         (ChannelOrder::Rgba, SampleType::F32) => {
             let samples = as_f32_slice(data)?;
-            enc.write_image::<colortype::RGBA32Float>(width, height, &samples)
-                .map_err(|e| at!(TiffError::from(e)))?;
+            write_with_alpha::<_, _, colortype::RGBA32Float>(enc, width, height, &samples, alpha)?;
         }
 
         _ => {
@@ -638,21 +637,54 @@ fn write_image<W: std::io::Write + std::io::Seek, K: tiff::encoder::TiffKind>(
     Ok(())
 }
 
-/// Write a gray + alpha image as a Gray colortype with one
-/// `ExtraSamples = UnassociatedAlpha` channel (2 samples/pixel).
-///
-/// `C` is the matching *single-channel* gray colortype (`Gray8`/`Gray16`/
-/// `Gray32Float`); `samples` is the interleaved (gray, alpha) data, exactly
-/// `width * height * 2` elements long. The data is written verbatim — no
-/// widening to RGBA — so the file carries half the sample bytes of the old
-/// RGBA-expansion path. `extra_samples` re-derives the per-row sample count and
-/// rewrites `SamplesPerPixel`/`BitsPerSample` to 2 channels at finish time.
+fn tiff_alpha_sample(desc: &PixelFormat) -> ExtraSamples {
+    match desc.color().alpha() {
+        AlphaMode::Premultiplied => ExtraSamples::AssociatedAlpha,
+        AlphaMode::Straight | AlphaMode::Opaque => ExtraSamples::UnassociatedAlpha,
+        _ => ExtraSamples::Unspecified,
+    }
+}
+
 #[track_caller]
-fn write_graya_image<W, K, C>(
+fn image_with_extras<W, K, C>(
+    enc: &mut tiff::encoder::TiffEncoder<W, K>,
+    width: u32,
+    height: u32,
+    extra: Option<ExtraSamples>,
+) -> Result<tiff::encoder::ImageEncoder<'_, W, C, K>>
+where
+    W: std::io::Write + std::io::Seek,
+    K: tiff::encoder::TiffKind,
+    C: tiff::encoder::colortype::ColorType,
+{
+    let mut image = enc
+        .new_image::<C>(width, height)
+        .map_err(|error| at!(TiffError::from(error)))?;
+    if let Some(extra) = extra {
+        if C::BITS_PER_SAMPLE.len() == 1 {
+            // The Gray colortypes omit the alpha slot. Add it to the sample layout.
+            image
+                .extra_samples(&[extra])
+                .map_err(|error| at!(TiffError::from(error)))?;
+        } else {
+            // The RGBA colortypes already count all four samples and predict with
+            // a four-sample stride. Label the existing fourth slot.
+            image
+                .encoder()
+                .write_tag(Tag::ExtraSamples, extra.to_u16())
+                .map_err(|error| at!(TiffError::from(error)))?;
+        }
+    }
+    Ok(image)
+}
+
+#[track_caller]
+fn write_with_alpha<W, K, C>(
     enc: &mut tiff::encoder::TiffEncoder<W, K>,
     width: u32,
     height: u32,
     samples: &[C::Inner],
+    alpha: ExtraSamples,
 ) -> Result<()>
 where
     W: std::io::Write + std::io::Seek,
@@ -660,18 +692,9 @@ where
     C: tiff::encoder::colortype::ColorType,
     [C::Inner]: tiff::encoder::TiffValue,
 {
-    use tiff::tags::ExtraSamples;
-
-    let mut image = enc
-        .new_image::<C>(width, height)
-        .map_err(|e| at!(TiffError::from(e)))?;
-    image
-        .extra_samples(&[ExtraSamples::UnassociatedAlpha])
-        .map_err(|e| at!(TiffError::from(e)))?;
-    image
+    image_with_extras::<_, _, C>(enc, width, height, Some(alpha))?
         .write_data(samples)
-        .map_err(|e| at!(TiffError::from(e)))?;
-    Ok(())
+        .map_err(|error| at!(TiffError::from(error)))
 }
 
 /// Resolved sub-IFD pointers + IFD0 entries produced by decomposing the EXIF
@@ -727,70 +750,78 @@ pub(crate) fn write_image_with_meta<
 
     let layout = desc.layout().order();
     let ct = desc.layout().sample();
+    let alpha = Some(tiff_alpha_sample(desc));
 
-    // 2. Match the pixel format to a tiff colortype, expanding GrayAlpha to RGBA
-    //    (the tiff encoder has no GrayAlpha colortype) exactly like `write_image`.
     match (layout, ct) {
         // Gray
         (ChannelOrder::Gray, SampleType::U8) => {
-            write_one_image::<_, _, colortype::Gray8>(enc, width, height, data, meta, &subs)?;
+            write_one_image::<_, _, colortype::Gray8>(enc, width, height, data, meta, &subs, None)?;
         }
         (ChannelOrder::Gray, SampleType::U16) => {
             let samples = as_u16_slice(data)?;
-            write_one_image::<_, _, colortype::Gray16>(enc, width, height, &samples, meta, &subs)?;
+            write_one_image::<_, _, colortype::Gray16>(
+                enc, width, height, &samples, meta, &subs, None,
+            )?;
         }
         (ChannelOrder::Gray, SampleType::F32) => {
             let samples = as_f32_slice(data)?;
             write_one_image::<_, _, colortype::Gray32Float>(
-                enc, width, height, &samples, meta, &subs,
+                enc, width, height, &samples, meta, &subs, None,
             )?;
         }
 
-        // GrayAlpha — Gray colortype + one `ExtraSamples = UnassociatedAlpha`
-        // channel (2 samples/pixel), written verbatim. No RGBA widening.
+        // GrayAlpha uses the Gray colortype with one extra sample.
         (ChannelOrder::GrayAlpha, SampleType::U8) => {
-            write_one_graya_image::<_, _, colortype::Gray8>(enc, width, height, data, meta, &subs)?;
+            write_one_image::<_, _, colortype::Gray8>(
+                enc, width, height, data, meta, &subs, alpha,
+            )?;
         }
         (ChannelOrder::GrayAlpha, SampleType::U16) => {
             let samples = as_u16_slice(data)?;
-            write_one_graya_image::<_, _, colortype::Gray16>(
-                enc, width, height, &samples, meta, &subs,
+            write_one_image::<_, _, colortype::Gray16>(
+                enc, width, height, &samples, meta, &subs, alpha,
             )?;
         }
         (ChannelOrder::GrayAlpha, SampleType::F32) => {
             let samples = as_f32_slice(data)?;
-            write_one_graya_image::<_, _, colortype::Gray32Float>(
-                enc, width, height, &samples, meta, &subs,
+            write_one_image::<_, _, colortype::Gray32Float>(
+                enc, width, height, &samples, meta, &subs, alpha,
             )?;
         }
 
         // RGB
         (ChannelOrder::Rgb, SampleType::U8) => {
-            write_one_image::<_, _, colortype::RGB8>(enc, width, height, data, meta, &subs)?;
+            write_one_image::<_, _, colortype::RGB8>(enc, width, height, data, meta, &subs, None)?;
         }
         (ChannelOrder::Rgb, SampleType::U16) => {
             let samples = as_u16_slice(data)?;
-            write_one_image::<_, _, colortype::RGB16>(enc, width, height, &samples, meta, &subs)?;
+            write_one_image::<_, _, colortype::RGB16>(
+                enc, width, height, &samples, meta, &subs, None,
+            )?;
         }
         (ChannelOrder::Rgb, SampleType::F32) => {
             let samples = as_f32_slice(data)?;
             write_one_image::<_, _, colortype::RGB32Float>(
-                enc, width, height, &samples, meta, &subs,
+                enc, width, height, &samples, meta, &subs, None,
             )?;
         }
 
         // RGBA
         (ChannelOrder::Rgba, SampleType::U8) => {
-            write_one_image::<_, _, colortype::RGBA8>(enc, width, height, data, meta, &subs)?;
+            write_one_image::<_, _, colortype::RGBA8>(
+                enc, width, height, data, meta, &subs, alpha,
+            )?;
         }
         (ChannelOrder::Rgba, SampleType::U16) => {
             let samples = as_u16_slice(data)?;
-            write_one_image::<_, _, colortype::RGBA16>(enc, width, height, &samples, meta, &subs)?;
+            write_one_image::<_, _, colortype::RGBA16>(
+                enc, width, height, &samples, meta, &subs, alpha,
+            )?;
         }
         (ChannelOrder::Rgba, SampleType::F32) => {
             let samples = as_f32_slice(data)?;
             write_one_image::<_, _, colortype::RGBA32Float>(
-                enc, width, height, &samples, meta, &subs,
+                enc, width, height, &samples, meta, &subs, alpha,
             )?;
         }
 
@@ -815,6 +846,7 @@ fn write_one_image<W, K, C>(
     samples: &[C::Inner],
     meta: &TiffEncodeMeta,
     subs: &ResolvedSubIfds<'_>,
+    extra: Option<ExtraSamples>,
 ) -> Result<()>
 where
     W: std::io::Write + std::io::Seek,
@@ -822,11 +854,7 @@ where
     C: tiff::encoder::colortype::ColorType,
     [C::Inner]: tiff::encoder::TiffValue,
 {
-    use tiff::tags::Tag;
-
-    let mut image = enc
-        .new_image::<C>(width, height)
-        .map_err(|e| at!(TiffError::from(e)))?;
+    let mut image = image_with_extras::<_, _, C>(enc, width, height, extra)?;
     {
         let dir = image.encoder();
 
@@ -846,74 +874,6 @@ where
         }
         // The blob's IFD0 descriptive tags (Make/Model/Copyright/DateTime/…)
         // belong in the output IFD0, alongside the structural tags above.
-        for entry in subs.ifd0_entries {
-            write_exif_entry(dir, entry)?;
-        }
-        if let Some(off) = subs.exif_offset {
-            let off = K::convert_offset(off).map_err(|e| at!(TiffError::from(e)))?;
-            dir.write_tag(Tag::ExifDirectory, off)
-                .map_err(|e| at!(TiffError::from(e)))?;
-        }
-        if let Some(off) = subs.gps_offset {
-            let off = K::convert_offset(off).map_err(|e| at!(TiffError::from(e)))?;
-            dir.write_tag(Tag::GpsDirectory, off)
-                .map_err(|e| at!(TiffError::from(e)))?;
-        }
-    }
-    image
-        .write_data(samples)
-        .map_err(|e| at!(TiffError::from(e)))?;
-    Ok(())
-}
-
-/// Like [`write_one_image`], but for gray + alpha: writes the Gray colortype
-/// plus one `ExtraSamples = UnassociatedAlpha` channel (2 samples/pixel) so the
-/// interleaved (gray, alpha) `samples` are stored verbatim, with no RGBA
-/// widening. Metadata tags (ICC/XMP/orientation, the blob's IFD0 descriptive
-/// tags, and the EXIF/GPS sub-IFD pointers) are written first, exactly as in
-/// [`write_one_image`].
-#[track_caller]
-#[cfg(feature = "zencodec")]
-fn write_one_graya_image<W, K, C>(
-    enc: &mut tiff::encoder::TiffEncoder<W, K>,
-    width: u32,
-    height: u32,
-    samples: &[C::Inner],
-    meta: &TiffEncodeMeta,
-    subs: &ResolvedSubIfds<'_>,
-) -> Result<()>
-where
-    W: std::io::Write + std::io::Seek,
-    K: tiff::encoder::TiffKind,
-    C: tiff::encoder::colortype::ColorType,
-    [C::Inner]: tiff::encoder::TiffValue,
-{
-    use tiff::tags::{ExtraSamples, Tag};
-
-    let mut image = enc
-        .new_image::<C>(width, height)
-        .map_err(|e| at!(TiffError::from(e)))?;
-    // `ExtraSamples` (and every other tag) is keyed into a `BTreeMap`, so the
-    // IFD is emitted in ascending tag order regardless of call order here.
-    image
-        .extra_samples(&[ExtraSamples::UnassociatedAlpha])
-        .map_err(|e| at!(TiffError::from(e)))?;
-    {
-        let dir = image.encoder();
-
-        if let Some(icc) = meta.icc.as_deref() {
-            write_icc_profile(dir, icc)?;
-        }
-        if let Some(xmp) = meta.xmp.as_deref() {
-            dir.write_tag(Tag::Unknown(700), xmp)
-                .map_err(|e| at!(TiffError::from(e)))?;
-        }
-        if let Some(orient) = meta.orientation
-            && orient != 0
-        {
-            dir.write_tag(Tag::Orientation, orient)
-                .map_err(|e| at!(TiffError::from(e)))?;
-        }
         for entry in subs.ifd0_entries {
             write_exif_entry(dir, entry)?;
         }

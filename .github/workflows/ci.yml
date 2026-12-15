@@ -46,11 +46,14 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Install FFmpeg (Linux)
+      - name: Install FFmpeg and TIFF readers (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
+          if [[ "${{ runner.arch }}" == X64 ]]; then
+            sudo apt-get install -y --no-install-recommends imagemagick libtiff-tools
+          fi
 
       - name: Install FFmpeg (macOS)
         if: runner.os == 'macOS'
@@ -71,6 +74,10 @@ jobs:
 
       - name: Test (default features)
         run: cargo test --workspace
+
+      - name: Verify TIFF alpha with libtiff and ImageMagick
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: ZENTIFF_ALPHA_ORACLE_DIR="$RUNNER_TEMP/zentiff-alpha" bash zentiff/tests/extra_samples_oracles.sh
 
       - name: Test inventory disabled and sans-I/O with zencodec enabled
         run: cargo test -p zentiff --features zencodec --test inventory_feature --test shared_contracts --test sansio
