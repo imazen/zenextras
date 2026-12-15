@@ -108,7 +108,8 @@ jobs:
   # ==========================================================================
   test-i686:
     name: Test i686
-    runs-on: ubuntu-latest
+    # The Ubuntu 26.04 build of this libvpx revision crashes in the VP9 first pass.
+    runs-on: ubuntu-24.04
     env:
       CODEC_CORPUS_CACHE: ${{ github.workspace }}/target/corpus-cache
       CROSS_CONTAINER_OPTS: --security-opt seccomp=unconfined
@@ -131,19 +132,25 @@ jobs:
       - name: Prefetch and validate TIFF corpus on the host
         run: cargo test --locked -p zentiff --features inventory --test inventory corpus_inventories_pass_check_inventory -- --exact
 
-      - name: Stage static FFmpeg for cross
-        shell: bash
+      - name: Cache static FFmpeg
+        id: ffmpeg-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/media-oracle/ffmpeg
+          key: ffmpeg-i686-ubuntu24-${{ hashFiles('scripts/build-i686-ffmpeg.sh') }}
+
+      - name: Build static FFmpeg for cross
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: |
           # The Cross container has its own userland and cannot use the host's shared libraries.
-          archive="$RUNNER_TEMP/ffmpeg-7.0.2-i686-static.tar.xz"
-          oracle="$RUNNER_TEMP/media-oracle"
-          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
-            https://johnvansickle.com/ffmpeg/releases/ffmpeg-7.0.2-i686-static.tar.xz
-          printf '%s  %s\n' d8f700bd46b4d43aee157a4924cd3aeaeaa09ce62d64bcc1c0824e69859a51ec "$archive" |
-            sha256sum --check
-          mkdir -p "$oracle"
-          tar -xJf "$archive" -C "$oracle" --strip-components=1 ffmpeg-7.0.2-i686-static/ffmpeg
-          "$oracle/ffmpeg" -version
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-multilib nasm
+          bash scripts/build-i686-ffmpeg.sh "$RUNNER_TEMP/ffmpeg-build" "$RUNNER_TEMP/media-oracle" "$(nproc)"
+
+      - name: Verify static FFmpeg
+        run: |
+          sha256sum "$RUNNER_TEMP/media-oracle/ffmpeg"
+          "$RUNNER_TEMP/media-oracle/ffmpeg" -version
 
       - name: Mount the corpus cache and FFmpeg for cross
         shell: bash
