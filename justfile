@@ -169,6 +169,7 @@ shared-contract-check:
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo fmt -p zenjp2 -p zenpdf -p zensvg -p zenexr -p zenpsd
     cargo test -p zenjp2 -p zenpdf -p zensvg -p zenpsd --features zenjp2/inventory,zenpdf/inventory,zensvg/inventory,zenpsd/inventory --test shared_contracts
+    cargo test -p zenjp2 -p zenpdf -p zensvg -p zenpsd --test shared_contracts
     cargo clippy -p zenjp2 -p zenpdf -p zensvg -p zenpsd --features zenjp2/inventory,zenpdf/inventory,zensvg/inventory,zenpsd/inventory --test shared_contracts -- -D warnings
     cargo test -p zenexr --features inventory --test inventory_feature
     cargo test -p zenexr --features zencodec --test inventory_feature
