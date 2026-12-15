@@ -12,6 +12,7 @@
 #   inherent methods                            1
 #   enum variants                               2
 #   trait roster entries (type × trait)         2
+#   auto-trait exceptions                       1
 #
 # per-module pub lines:
 #   (root)                            3
@@ -25,3 +26,16 @@ pub fn ExrDecoderConfig::inventory(&self, &[u8], &dyn enough::Stop) -> Result<ze
 ## trait impls (1 types)
 
 ExrError: From<zencodec::capabilities::UnsupportedOperation>, From<zencodec::inventory::InventoryError>
+
+## auto traits
+
+0 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+ExrError: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+
+## removed by features (5 lines)
+
+impl core::marker::Freeze for ExrError where &'static str: core::marker::Freeze, alloc::string::String: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze
+impl core::marker::Send for ExrError where &'static str: core::marker::Send, alloc::string::String: core::marker::Send, core::io::error::repr::Repr: core::marker::Send
+impl core::marker::Sync for ExrError where alloc::string::String: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
+impl core::marker::Unpin for ExrError where &'static str: core::marker::Unpin, alloc::string::String: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl core::marker::UnsafeUnpin for ExrError where &'static str: core::marker::UnsafeUnpin, alloc::string::String: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin

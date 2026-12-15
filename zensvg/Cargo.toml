@@ -31,8 +31,8 @@ whereat = "0.1.5"
 
 # Shared by pre-parse validation and the structural inventory.
 simplecss = "0.2.2"
-svgtypes = "0.16.1"
-flate2 = "1.1.10"
+svgtypes = "0.16.2"
+flate2 = "1.1.11"
 
 # Match the renderer's data-URI parsers when inventory is explicitly requested.
 data-url = { version = "0.3.2", optional = true }

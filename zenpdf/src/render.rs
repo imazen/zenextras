@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 extern crate alloc;
 
-use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_interpret::{InterpreterSettings, RenderContent};
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::AlphaColor;
 use hayro::vello_cpu::color::Srgb;
@@ -191,7 +191,11 @@ pub(crate) fn render_pages_inner(pdf: &Pdf, config: &PdfConfig) -> Result<Vec<Re
     }
 
     let interp = InterpreterSettings {
-        render_annotations: config.render_annotations,
+        render_content: if config.render_annotations {
+            RenderContent::PAGE | RenderContent::ANNOTATIONS
+        } else {
+            RenderContent::PAGE
+        },
         ..InterpreterSettings::default()
     };
 
@@ -204,7 +208,12 @@ pub(crate) fn render_pages_inner(pdf: &Pdf, config: &PdfConfig) -> Result<Vec<Re
 
     // Font/image render cache and vello_cpu rasterizer resources, shared across pages.
     let cache = hayro::RenderCache::new();
-    let render_settings = hayro::RenderSettings::default();
+    // Keep the unhinted, uncached text rasterization used before Hayro 0.9.
+    let render_settings = hayro::RenderSettings {
+        hinting: false,
+        glyph_caching: false,
+        ..Default::default()
+    };
     let mut resources = hayro::vello_cpu::Resources::default();
 
     let mut results = Vec::with_capacity(indices.len());

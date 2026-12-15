@@ -9,7 +9,6 @@ categories = ["multimedia::video", "parser-implementations"]
 keywords = ["ivf", "av1", "vp9", "container", "sans-io"]
 repository = "https://github.com/imazen/zenextras"
 include = ["/src/**", "/README.md", "/CHANGELOG.md", "/LICENSE*"]
-# zencodec-media is unpublished.
 publish = false
 
 [dependencies]

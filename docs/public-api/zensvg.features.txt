@@ -15,7 +15,7 @@
 #   inherent methods                            8
 #   struct fields                              14
 #   enum variants                               4
-#   trait roster entries (type × trait)         4
+#   trait roster entries (type × trait)         6
 #   auto-trait-complete types                   1
 #   auto-trait exceptions                       1
 #
@@ -60,16 +60,26 @@ pub fn optimize(&[u8], &optimize::OptimizeOptions) -> core::result::Result<alloc
 ## trait impls (2 types)
 
 error::SvgError: From<core::io::error::Error>
-optimize::OptimizeOptions: Clone, Debug, Default
+optimize::OptimizeOptions: Clone, Debug, Default, Forget, Move
 
 ## auto traits
 
 1 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 error::SvgError: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
 
-## removed by features (4 lines)
+## removed by features (14 lines)
 
+impl core::marker::Freeze for error::SvgError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
+impl core::marker::Send for error::SvgError where alloc::raw_vec::RawVecInner: core::marker::Send
+impl core::marker::Sync for error::SvgError where alloc::raw_vec::RawVecInner: core::marker::Sync
+impl core::marker::Unpin for error::SvgError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl core::marker::UnsafeUnpin for error::SvgError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for error::SvgError
-impl core::panic::unwind_safe::UnwindSafe for error::SvgError
+impl core::panic::unwind_safe::UnwindSafe for error::SvgError where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
+impl core::marker::Freeze for error::SvgError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
+impl core::marker::Send for error::SvgError where alloc::raw_vec::RawVecInner: core::marker::Send
+impl core::marker::Sync for error::SvgError where alloc::raw_vec::RawVecInner: core::marker::Sync
+impl core::marker::Unpin for error::SvgError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl core::marker::UnsafeUnpin for error::SvgError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for error::SvgError
-impl core::panic::unwind_safe::UnwindSafe for error::SvgError
+impl core::panic::unwind_safe::UnwindSafe for error::SvgError where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe

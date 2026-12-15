@@ -53,7 +53,7 @@ pub(crate) enum LengthSource {
 
 #[derive(Clone, Debug)]
 pub(crate) struct ObjUnit {
-    pub num: i32,
+    pub num: u32,
     pub gen_: i32,
     /// The object's value when it is a dictionary (or a stream's dictionary).
     pub dict: Option<Range<usize>>,
@@ -160,7 +160,7 @@ pub(crate) fn lex(
 }
 
 /// Integer-valued objects, last definition in file order winning.
-fn int_objects(units: &[Unit]) -> BTreeMap<(i32, i32), u64> {
+fn int_objects(units: &[Unit]) -> BTreeMap<(u32, i32), u64> {
     let mut map = BTreeMap::new();
     for u in units {
         if let Kind::Object(o) = &u.kind
@@ -172,7 +172,7 @@ fn int_objects(units: &[Unit]) -> BTreeMap<(i32, i32), u64> {
     map
 }
 
-fn indirect_length(dict: &[u8]) -> Option<(i32, i32)> {
+fn indirect_length(dict: &[u8]) -> Option<(u32, i32)> {
     let dict = Dict::from_bytes(dict)?;
     match dict.get_raw::<hayro_syntax::object::Object<'_>>(b"Length")? {
         MaybeRef::Ref(r) => Some((r.obj_number, r.gen_number)),
@@ -207,7 +207,7 @@ pub(crate) enum Tok {
 
 struct Lexer<'a> {
     d: &'a [u8],
-    ints: &'a BTreeMap<(i32, i32), u64>,
+    ints: &'a BTreeMap<(u32, i32), u64>,
     units: Vec<Unit>,
     rev: u32,
     /// Remaining byte-steps of work.
@@ -231,7 +231,7 @@ enum BodyEnd {
 impl<'a> Lexer<'a> {
     fn new(
         d: &'a [u8],
-        ints: &'a BTreeMap<(i32, i32), u64>,
+        ints: &'a BTreeMap<(u32, i32), u64>,
         max_parts: usize,
         stop: &'a dyn zencodec::enough::Stop,
     ) -> Self {
@@ -320,7 +320,7 @@ impl<'a> Lexer<'a> {
     }
 
     /// `N G obj` at `i`: returns (num, gen, offset after `obj`).
-    fn obj_header(&mut self, i: usize) -> Option<(i32, i32, usize)> {
+    fn obj_header(&mut self, i: usize) -> Option<(u32, i32, usize)> {
         let (num, j) = self.uint(i, 10)?;
         if !self.d.get(j).is_some_and(|&b| is_ws(b) || b == b'%') {
             return None;
@@ -334,7 +334,7 @@ impl<'a> Lexer<'a> {
         if !self.keyword(j, b"obj") {
             return None;
         }
-        Some((i32::try_from(num).ok()?, i32::try_from(gen_).ok()?, j + 3))
+        Some((u32::try_from(num).ok()?, i32::try_from(gen_).ok()?, j + 3))
     }
 
     /// One token at `i` (not white space), charged to the work budget.
@@ -486,7 +486,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn object(&mut self, start: usize, num: i32, gen_: i32, after: usize) -> usize {
+    fn object(&mut self, start: usize, num: u32, gen_: i32, after: usize) -> usize {
         let (end, dict, int_value) = self.body(after);
         let mut obj = ObjUnit {
             num,
@@ -1006,7 +1006,7 @@ pub(crate) fn comments_in(d: &[u8], range: Range<usize>) -> Vec<Range<usize>> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ValueKind {
     /// `N G R`.
-    Ref(i32, i32),
+    Ref(u32, i32),
     /// `<< … >>`.
     Dict,
     /// `[ … ]`.
@@ -1030,13 +1030,15 @@ pub(crate) fn value_kind(v: &[u8]) -> ValueKind {
     else {
         return ValueKind::Other;
     };
-    let int = |b: &[u8]| {
-        core::str::from_utf8(b)
-            .ok()
-            .filter(|s| s.bytes().all(|c| c.is_ascii_digit()))
-            .and_then(|s| s.parse::<i32>().ok())
-    };
-    match (int(n), int(g), r) {
+    fn digits(bytes: &[u8]) -> Option<&str> {
+        bytes.iter().all(u8::is_ascii_digit).then_some(())?;
+        core::str::from_utf8(bytes).ok()
+    }
+    match (
+        digits(n).and_then(|s| s.parse::<u32>().ok()),
+        digits(g).and_then(|s| s.parse::<i32>().ok()),
+        r,
+    ) {
         (Some(n), Some(g), b"R") => ValueKind::Ref(n, g),
         _ => ValueKind::Other,
     }
