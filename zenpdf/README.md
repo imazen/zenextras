@@ -103,6 +103,15 @@ dimensions, pixel count) are checked before rendering begins; the job also
 exposes a pre-render `estimate_decode_resources` and honors the 3-mode
 `AllocPreference`.
 
+### Selecting pages by ID
+
+Register `PdfCollectionFactory::new(config)` with
+`zencodec::CodecSet::with_collection`, where `config` is a
+`PdfDecoderConfig`. A composited collection parses a bounded resident
+document once. The cursor follows document order. `describe` gives the
+raster dimensions at the chosen render bounds, and `decode` renders the
+page selected by its `ImageId`.
+
 ## Features
 
 | Feature | Default | Description |

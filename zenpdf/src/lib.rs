@@ -26,4 +26,4 @@ pub use render::{
     page_dimensions, render_page, render_pages,
 };
 #[cfg(feature = "zencodec")]
-pub use zencodec_impl::{PDF_FORMAT, PdfDecoderConfig};
+pub use zencodec_impl::{PDF_FORMAT, PdfCollectionFactory, PdfDecoderConfig};

@@ -14,6 +14,8 @@
 //! `with_start_frame_index()` on the job to select a different page.
 
 extern crate alloc;
+mod collection;
+pub use collection::PdfCollectionFactory;
 
 use alloc::borrow::Cow;
 

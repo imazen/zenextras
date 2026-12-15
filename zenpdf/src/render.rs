@@ -356,6 +356,19 @@ fn page_settings(
     compute_render_settings(bounds, page_w, page_h, page_idx, bg, max_pixels)
 }
 
+/// Apply the same sizing and caps used by the actual rasterizer.
+#[cfg(feature = "zencodec")]
+pub(crate) fn raster_dimensions(
+    bounds: &RenderBounds,
+    page: (f32, f32),
+    page_index: u32,
+    max_pixels: u64,
+) -> Result<(u32, u32)> {
+    let bg = AlphaColor::<Srgb>::from_rgba8(0, 0, 0, 0);
+    let settings = page_settings(bounds, page.0, page.1, page_index, bg, max_pixels)?;
+    Ok((u32::from(settings.width), u32::from(settings.height)))
+}
+
 /// The checks `render_pages` runs on a page before drawing it, without
 /// drawing it (the structural inventory asks whether the page is drawn).
 #[cfg(feature = "inventory")]
