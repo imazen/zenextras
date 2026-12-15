@@ -1081,14 +1081,14 @@ fn tiff_info_to_image_info(tiff: &TiffInfo) -> ImageInfo {
         .with_source_encoding_details(TiffSourceEncoding);
 
     // Multi-page TIFF
-    if let Some(page_count) = tiff.page_count
-        && page_count > 1
-    {
+    if tiff.primary_pages > 1 {
         info = info.with_sequence(ImageSequence::Multi {
-            image_count: Some(page_count),
+            image_count: Some(tiff.primary_pages),
             random_access: true,
         });
     }
+
+    info.supplements.pyramid = tiff.pyramid;
 
     // Resolution
     if let Some((x_dpi, y_dpi)) = tiff.dpi {

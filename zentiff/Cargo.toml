@@ -14,6 +14,8 @@ include = ["/src/**", "/README.crates.md", "/CHANGELOG.md", "/LICENSE*", "/tests
 
 [dependencies]
 tiff = { version = "0.11.3", default-features = false }
+# CCITT Group 3 and 4 use the upstream TIFF presets and slice decoder.
+fax = { git = "https://github.com/pdf-rs/fax", rev = "b05f0d3b347592233099dcd73519a2d3fe551841", default-features = false, optional = true }
 thiserror = { version = "2.0.21", default-features = false }
 whereat = { version = "0.1.5", default-features = false }
 enough = { version = "0.4.5", default-features = false }
@@ -49,9 +51,10 @@ zencodec-io = "0.1.0"
 [features]
 default = ["std", "deflate", "lzw"]
 all-codecs = ["deflate", "fax", "jpeg", "lzw", "webp", "zstd", "zenjpeg"]
-std = ["tiff/default", "enough/std", "whereat/std"]
+std = ["tiff/default", "fax", "enough/std", "whereat/std"]
 deflate = ["tiff/deflate"]
-fax = ["tiff/fax"]
+# Keep the image-tiff backend for CCITT RLE and word-aligned RLE.
+fax = ["dep:fax", "tiff/fax"]
 jpeg = ["tiff/jpeg"]
 # Decode 8- and 12-bit gray, RGB and YCbCr JPEG pages with zenjpeg instead of image-tiff's
 # zune-jpeg: matching libtiff with libjpeg-turbo (12-bit through zenjpeg's `extended-jpeg`,
@@ -69,6 +72,7 @@ zstd = ["tiff/zstd"]
 # gamut) be written as ICC, TIFF's only colour carrier, without a CMS.
 zencodec = ["dep:zencodec", "dep:zenmeta", "dep:zenpixels-convert", "zenpixels-convert/icc-db", "zencodec/std"]
 inventory = ["zencodec", "zenmeta/inventory"]
+collections = ["zencodec", "zenmeta/inventory"]
 # Palette TIFF expansion. zentiff reads ColorMap with `find_tag`, which
 # 0.11.3 has, but crates.io tiff 0.11.3 rejects palette images before that;
 # image-tiff main (and the workspace's fork pin) decodes them. Enable by
