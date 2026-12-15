@@ -431,7 +431,7 @@ fn vp9_codec_set_roundtrip_and_ffmpeg_zero_bit_oracle() {
     let _ = std::fs::create_dir_all(&pass_dir);
     let pass_log = pass_dir.join("vp9_2pass");
     let pass_log_str = pass_log.to_string_lossy().into_owned();
-    let p1_status = Command::new("ffmpeg")
+    let pass1 = Command::new("ffmpeg")
         .args([
             "-v",
             "error",
@@ -460,11 +460,13 @@ fn vp9_codec_set_roundtrip_and_ffmpeg_zero_bit_oracle() {
             "null",
             if cfg!(windows) { "NUL" } else { "/dev/null" },
         ])
-        .status()
+        .output()
         .expect("ffmpeg must be installed");
     assert!(
-        p1_status.success(),
-        "ffmpeg 2-pass libvpx-vp9 pass 1 failed"
+        pass1.status.success(),
+        "ffmpeg 2-pass libvpx-vp9 pass 1 failed ({}): {}",
+        pass1.status,
+        String::from_utf8_lossy(&pass1.stderr)
     );
     let ff_altref = Command::new("ffmpeg")
         .args([

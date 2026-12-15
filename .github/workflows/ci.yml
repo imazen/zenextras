@@ -108,7 +108,8 @@ jobs:
   # ==========================================================================
   test-i686:
     name: Test i686
-    runs-on: ubuntu-latest
+    # The Ubuntu 26.04 build of this libvpx revision crashes in the VP9 first pass.
+    runs-on: ubuntu-24.04
     env:
       CODEC_CORPUS_CACHE: ${{ github.workspace }}/target/corpus-cache
       CROSS_CONTAINER_OPTS: --security-opt seccomp=unconfined
@@ -136,7 +137,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/media-oracle/ffmpeg
-          key: ffmpeg-i686-${{ hashFiles('scripts/build-i686-ffmpeg.sh') }}
+          key: ffmpeg-i686-ubuntu24-${{ hashFiles('scripts/build-i686-ffmpeg.sh') }}
 
       - name: Build static FFmpeg for cross
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
