@@ -12,26 +12,9 @@ build:
 test:
     cargo test --workspace
 
-# Both feature states must keep capability and operation results synchronized.
-tiff-metadata-check:
-    cargo test -p zentiff --features zencodec --test inventory_feature
-    cargo test -p zentiff --features inventory --test inventory_feature --test inventory --test fuzz_regression
-    cargo clippy -p zentiff --features inventory --all-targets -- -D warnings
-
-tiff-inventory-oracle:
-    INVENTORY_ORACLE_EXIFTOOL=exiftool cargo test -p zentiff --features inventory --test inventory exiftool_oracle_agrees -- --nocapture
-
 # Validate the inventory target without starting a fuzz campaign.
 tiff-inventory-fuzz-check:
     cargo check --manifest-path zentiff/fuzz/Cargo.toml --features inventory --bin inventory
-
-tiff-metadata-target-check:
-    cargo check -p zentiff --no-default-features --features inventory --target wasm32-wasip1
-    cargo test -p zentiff --all-features --lib --test fuzz_regression
-
-# Compare the adapter as well as native APIs with the published release.
-tiff-metadata-semver:
-    cargo semver-checks check-release -p zentiff --baseline-version 0.1.2 --default-features --features zencodec --current-features inventory
 
 # Format check
 fmt-check:
@@ -88,13 +71,9 @@ fuzz crate target seconds="60":
     cd {{crate}} && cargo +nightly fuzz run {{target}} -- -max_total_time={{seconds}}
     @./scripts/fuzz-corpus.sh push {{crate}} {{target}}
 
-# Absolute decode/render costs for TIFF, JP2, PDF and SVG; JP2 paths are explicit.
+# Absolute decode/render costs for JP2, PDF and SVG; JP2 paths are explicit.
 arm-decode-audit:
     CARGO_BUILD_JOBS=4 RAYON_NUM_THREADS=4 OMP_NUM_THREADS=4 TMPDIR="$HOME/tmp" nice -n 19 cargo bench --workspace --all-features --bench arm_decode
-
-# Exact paired TIFF channel-expansion loops across four sizes.
-arm-channel-audit:
-    CARGO_BUILD_JOBS=4 RAYON_NUM_THREADS=4 OMP_NUM_THREADS=4 TMPDIR="$HOME/tmp" nice -n 19 cargo bench -p zentiff --bench channel_expand
 
 # Generate lossless JP2 size controls from a caller-supplied photograph.
 # Sizes larger than the source are upsampled controls, not native-resolution photos.
@@ -107,19 +86,6 @@ arm-jp2-fixtures source destination:
         MAGICK_THREAD_LIMIT=4 nice -n 19 magick "{{destination}}/cid22-${side}.png" -alpha off -depth 8 "rgb:{{destination}}/cid22-${side}.rgb"
         nice -n 19 opj_compress -i "{{destination}}/cid22-${side}.png" -o "{{destination}}/cid22-${side}.jp2" -r 1 -threads 4
     done
-
-# Run the 32-bit corpus checks with an explicit caller-owned cache and runner.
-tiff-inventory-i686-corpus runner="env":
-    CODEC_CORPUS_CACHE=target/corpus-cache CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_RUNNER="{{runner}}" cargo test -p zentiff --features inventory --test inventory --target i686-unknown-linux-gnu corpus_inventories_pass_check_inventory
-
-# Compare limited ICC retention and the complete inventory suite on both widths.
-tiff-inventory-portability runner="env":
-    CODEC_CORPUS_CACHE=target/corpus-cache cargo test -p zentiff --features inventory --test inventory
-    CODEC_CORPUS_CACHE=target/corpus-cache CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_RUNNER="{{runner}}" cargo test -p zentiff --features inventory --test inventory --target i686-unknown-linux-gnu
-
-# Preserve the cancellation cause captured during inventory traversal.
-tiff-inventory-cancellation:
-    cargo test -p zentiff --features inventory --test inventory mid_walk_cancellation_preserves_the_first_reason
 
 # Reused JPEG 2000 structural, mutation and crash tests with both feature states.
 jp2-metadata-check:
@@ -191,7 +157,6 @@ pdf-ci-oracle:
     INVENTORY_ORACLE_MUTOOL=mutool INVENTORY_ORACLE_EXIFTOOL=exiftool INVENTORY_ORACLE_PDF_DIR="{{justfile_directory()}}/zenpdf/tests/fixtures" cargo test -p zenpdf --features inventory --test inventory oracle_mutool_exiftool -- --nocapture
 
 metadata-dependency-check:
-    just tiff-metadata-check
     just tiff-inventory-fuzz-check
     cargo check --workspace --all-features
     cargo check --manifest-path zenexr/fuzz/Cargo.toml --bin inventory
@@ -202,10 +167,9 @@ metadata-dependency-check:
 # Reusable policy/inventory checks for every implemented zencodec adapter.
 shared-contract-check:
     cargo clippy --workspace --all-targets --all-features -- -D warnings
-    cargo fmt -p zentiff -p zenjp2 -p zenpdf -p zensvg -p zenexr -p zenpsd
-    cargo test -p zentiff -p zenjp2 -p zenpdf -p zensvg -p zenpsd --features zentiff/inventory,zenjp2/inventory,zenpdf/inventory,zensvg/inventory,zenpsd/inventory --test shared_contracts
-    cargo test -p zentiff -p zenjp2 -p zenpdf -p zensvg -p zenpsd --features zentiff/zencodec --test shared_contracts
-    cargo clippy -p zentiff -p zenjp2 -p zenpdf -p zensvg -p zenpsd --features zentiff/inventory,zenjp2/inventory,zenpdf/inventory,zensvg/inventory,zenpsd/inventory --test shared_contracts -- -D warnings
+    cargo fmt -p zenjp2 -p zenpdf -p zensvg -p zenexr -p zenpsd
+    cargo test -p zenjp2 -p zenpdf -p zensvg -p zenpsd --features zenjp2/inventory,zenpdf/inventory,zensvg/inventory,zenpsd/inventory --test shared_contracts
+    cargo clippy -p zenjp2 -p zenpdf -p zensvg -p zenpsd --features zenjp2/inventory,zenpdf/inventory,zensvg/inventory,zenpsd/inventory --test shared_contracts -- -D warnings
     cargo test -p zenexr --features inventory --test inventory_feature
     cargo test -p zenexr --features zencodec --test inventory_feature
 
@@ -242,16 +206,3 @@ contract-fuzz-check:
     for member in zentiff zenpdf zensvg zenjp2 zenexr; do
         cargo check --manifest-path "$member/fuzz/Cargo.toml" --all-targets --locked
     done
-
-# Float TIFF defaults, exact sample bits and padded input rows.
-tiff-float-check:
-    cargo test --locked -p zentiff --features zencodec --test float_predictor
-
-# A fresh output directory is required; emitted files remain preserved.
-tiff-float-oracle out:
-    TIFF_FLOAT_ORACLE_OUT={{quote(out)}} cargo test --locked -p zentiff --features zencodec --test float_predictor
-    python3 zentiff/tests/float_oracle.py {{quote(out)}}
-
-# Required corpus admission for the i686 workflow; network runs on the host.
-tiff-corpus-prefetch:
-    CODEC_CORPUS_CACHE="${CODEC_CORPUS_CACHE:-$PWD/target/corpus-cache}" cargo test --locked -p zentiff --features inventory --test inventory corpus_inventories_pass_check_inventory -- --exact
