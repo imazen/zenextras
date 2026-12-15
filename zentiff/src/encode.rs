@@ -75,7 +75,7 @@ impl Compression {
     }
 
     #[track_caller]
-    fn to_tiff(self) -> Result<tiff::encoder::Compression> {
+    pub(crate) fn to_tiff(self) -> Result<tiff::encoder::Compression> {
         match self {
             Self::Uncompressed => Ok(tiff::encoder::Compression::Uncompressed),
             #[cfg(feature = "lzw")]
@@ -696,7 +696,10 @@ struct ResolvedSubIfds<'a> {
 /// the main image directory (IFD0).
 #[track_caller]
 #[cfg(feature = "zencodec")]
-fn write_image_with_meta<W: std::io::Write + std::io::Seek, K: tiff::encoder::TiffKind>(
+pub(crate) fn write_image_with_meta<
+    W: std::io::Write + std::io::Seek,
+    K: tiff::encoder::TiffKind,
+>(
     enc: &mut tiff::encoder::TiffEncoder<W, K>,
     width: u32,
     height: u32,

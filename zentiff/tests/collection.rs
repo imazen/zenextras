@@ -137,6 +137,44 @@ fn independent_pages_shared_subifd_and_reduced_supplements() {
             .unwrap();
     }
 
+    let selected = [second, first.clone()];
+    let bytes = zentiff::collection::encode_pages(
+        selected.iter().map(|id| {
+            items
+                .decode(id, &ImageRequest::new())
+                .map(|outcome| outcome.into_output())
+                .map_err(Into::into)
+        }),
+        &zentiff::TiffEncodeConfig::default(),
+        &enough::Unstoppable,
+    )
+    .unwrap();
+    if let Some(dir) = std::env::var_os("ZENTIFF_COLLECTION_ORACLE_DIR") {
+        std::fs::write(std::path::Path::new(&dir).join("reordered.tif"), &bytes).unwrap();
+    }
+    let mut output = ReadAtShim(SliceReadAt::new(&bytes));
+    let mut output = codecs
+        .open_collection(
+            ImageFormat::Tiff,
+            &mut output,
+            OpenRequest::new(Composition::Composited, 16),
+            PolicySet::new(),
+            SharedPulse::default(),
+        )
+        .unwrap();
+    let mut cursor = output.images().unwrap();
+    for value in [61, 27] {
+        let id = output.next(&mut cursor).unwrap().unwrap();
+        output
+            .decode(&id, &ImageRequest::new())
+            .unwrap()
+            .with_pixels(|pixels| {
+                assert_eq!(pixels.row(0), &[value, value]);
+            })
+            .unwrap();
+    }
+    assert!(output.next(&mut cursor).unwrap().is_none());
+
     let mut other_source = ReadAtShim(SliceReadAt::new(&data));
     let mut other = codecs
         .open_collection(

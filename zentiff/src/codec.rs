@@ -530,7 +530,7 @@ impl zencodec::encode::Encoder for TiffCodecEncoder {
 ///
 /// TIFF carries color through ICC. The plan is based on the active samples
 /// and can keep an existing profile or synthesize an RGB or gray profile.
-fn lower_metadata(
+pub(crate) fn lower_metadata(
     meta: Option<&Metadata>,
     policy: &EncodePolicy,
     spec: &PixelFormat,
@@ -1060,7 +1060,7 @@ impl zencodec::decode::Decode for TiffCodecDecoder<'_> {
 // ══════════════════════════════════════════════════════════════════════
 
 /// Convert a [`TiffInfo`] into a [`zencodec::ImageInfo`].
-fn tiff_info_to_image_info(tiff: &TiffInfo) -> ImageInfo {
+pub(crate) fn tiff_info_to_image_info(tiff: &TiffInfo) -> ImageInfo {
     let has_alpha = crate::decode::descriptor_for_info(tiff)
         .is_ok_and(|spec| spec.layout().order().has_alpha_slot());
 

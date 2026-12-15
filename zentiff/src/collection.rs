@@ -431,10 +431,94 @@ impl Collection for TiffCollection<'_> {
         let mut interpretation =
             ImageInterpretation::packed(geometry, node.orientation.unwrap_or_default());
         interpretation.composition = Some(Composition::Composited);
+        interpretation
+            .source_details
+            .insert(crate::codec::tiff_info_to_image_info(&output.info).metadata());
         interpretation.source_details.insert(output.info);
         let image = ImageOutput::packed(output.pixels, Vec::new(), interpretation)
             .map_err(|err| CollectionError::located(err.into()))?;
         self.check()?;
         Ok(image)
     }
+}
+
+/// Write selected packed images in iteration order as one TIFF. Each item is
+/// decoded or supplied on demand. A failed item aborts the entire output.
+/// Page orientation and any attached `zencodec::Metadata` travel with the page.
+pub fn encode_pages(
+    pages: impl IntoIterator<Item = Result<ImageOutput, Cause>>,
+    config: &crate::TiffEncodeConfig,
+    stop: &dyn Stop,
+) -> Result<Vec<u8>, Cause> {
+    let mut pages = pages.into_iter().peekable();
+    stop.check().map_err(at_stop)?;
+    if pages.peek().is_none() {
+        return Err(at!(TiffError::InvalidInput(
+            "TIFF requires at least one page".into()
+        ))
+        .into());
+    }
+    let mut buf = std::io::Cursor::new(Vec::new());
+    if config.big_tiff {
+        let encoder = tiff::encoder::TiffEncoder::new_big(&mut buf).map_err(tiff_error)?;
+        write_pages(encoder, pages, config, stop)?;
+    } else {
+        let encoder = tiff::encoder::TiffEncoder::new(&mut buf).map_err(tiff_error)?;
+        write_pages(encoder, pages, config, stop)?;
+    }
+    stop.check().map_err(at_stop)?;
+    Ok(buf.into_inner())
+}
+
+fn write_pages<K: tiff::encoder::TiffKind>(
+    mut encoder: tiff::encoder::TiffEncoder<&mut std::io::Cursor<Vec<u8>>, K>,
+    pages: impl Iterator<Item = Result<ImageOutput, Cause>>,
+    config: &crate::TiffEncodeConfig,
+    stop: &dyn Stop,
+) -> Result<(), Cause> {
+    encoder = encoder.with_compression(config.compression.to_tiff()?);
+    for page in pages {
+        stop.check().map_err(at_stop)?;
+        let page = page?;
+        let facts = page.interpretation();
+        let mut metadata = facts
+            .source_details
+            .get::<zencodec::Metadata>()
+            .cloned()
+            .unwrap_or_default();
+        metadata.orientation = facts.orientation.unwrap_or_default();
+        encoder = page.with_pixels(|view| {
+            let mut encoder = encoder.with_predictor(config.effective_predictor(view.format()));
+            let format = view.format();
+            if !format.layout().packing().is_full()
+                || format.color().alpha() == zenpixels::AlphaMode::Premultiplied
+            {
+                return Err(at!(TiffError::UnsupportedFeature(
+                    "TIFF page requires full-width samples with straight alpha".into()
+                ))
+                .into());
+            }
+            let meta = crate::codec::lower_metadata(
+                Some(&metadata),
+                &zencodec::encode::EncodePolicy::none(),
+                format,
+            )?;
+            let data = view.to_contiguous_bytes()?;
+            stop.check().map_err(at_stop)?;
+            crate::encode::write_image_with_meta(
+                &mut encoder,
+                view.width(),
+                view.height(),
+                format,
+                &data,
+                &meta,
+            )?;
+            Ok::<_, Cause>(encoder)
+        })??;
+    }
+    Ok(())
+}
+
+fn tiff_error(error: tiff::TiffError) -> At<TiffError> {
+    at!(TiffError::from(error))
 }
