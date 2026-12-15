@@ -634,7 +634,7 @@ fn a28_raster_limit_rejection_and_allowed_control() {
 
     let spec = PixelFormat::RGBA8_SRGB;
     let mut expected = vec![0; 1000 * 1000 * 4];
-    for row in expected.chunks_exact_mut(4000).take(20) {
+    for row in expected.as_chunks_mut::<4000>().0.iter_mut().take(20) {
         for pixel in row[..80].as_chunks_mut::<4>().0 {
             *pixel = [255, 0, 0, 255];
         }

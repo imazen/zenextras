@@ -2,7 +2,7 @@
 name = "zensvg"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "Apache-2.0 OR MIT"
 description = "SVG rendering and lossless optimization with zencodec integration"
 categories = ["multimedia::images", "graphics"]
@@ -19,8 +19,8 @@ name = "zensvg"
 
 [dependencies]
 bytemuck = { version = "1.25.2", default-features = false, features = ["extern_crate_alloc"] }
-resvg = "0.49.0"
-usvg = "0.49.0"
+resvg = "0.51.0"
+usvg = "0.51.0"
 tiny-skia = "0.12.0"
 
 # zencodec integration
