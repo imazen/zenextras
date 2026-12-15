@@ -752,9 +752,9 @@ dependencies = [
 
 [[package]]
 name = "hayro-jpeg2000"
-version = "0.4.1"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "122c5f834c37a2260b9c851bb8be685cf539b2a8b94b704a931ef7d2525d5835"
+checksum = "a290bb5f51468fc428edf8099674e85ce10fdf5257d9b3cc144a3b7eb94f1776"
 
 [[package]]
 name = "hayro-jpeg2000"
@@ -777,7 +777,7 @@ source = "git+https://github.com/lilith/hayro?rev=a7b6ffb9fba7572d9fbce4d2e39b8b
 dependencies = [
  "hayro-ccitt",
  "hayro-jbig2",
- "hayro-jpeg2000 0.6.0",
+ "hayro-jpeg2000 0.6.0 (git+https://github.com/lilith/hayro?rev=a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211)",
  "memchr",
  "miniz_oxide 0.8.9",
  "rustc-hash",
@@ -2390,7 +2390,7 @@ dependencies = [
  "bytemuck",
  "codec-corpus",
  "enough",
- "hayro-jpeg2000 0.4.1",
+ "hayro-jpeg2000 0.6.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "thiserror 2.0.21",
  "whereat",
  "zenbench",

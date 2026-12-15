@@ -267,7 +267,7 @@ fn rich_jp2_exact_parts() {
         (Segment, m(0x64), 542..561, Skipped, None),
         (Segment, m(0x55), 561..569, Skipped, None),
         (Segment, m(0x63), 569..577, Skipped, None),
-        (Segment, m(0x5E), 577..584, Skipped, None),
+        (Segment, m(0x5E), 577..584, Structure, None),
         (Segment, m(0x90), 584..596, Structure, None),
         (Segment, m(0x64), 596..614, Skipped, Some("tile comment")),
         (Segment, m(0x58), 614..621, Skipped, None),

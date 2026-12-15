@@ -30,7 +30,7 @@ assert!(is_jpeg2000(&data)); // JP2 container or raw J2K codestream
 let image = Image::new(&data, &DecodeSettings::default()).unwrap();
 let (w, h, alpha) = (image.width(), image.height(), image.has_alpha());
 let mut context = DecoderContext::default();
-let pixels = image.decode(&mut context).unwrap().data_u8();
+let pixels = image.decode(&mut context).unwrap().data_u8().unwrap();
 println!("{w}x{h}, alpha={alpha}, {} bytes", pixels.len());
 ```
 

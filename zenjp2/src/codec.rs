@@ -8,7 +8,9 @@
 use alloc::borrow::Cow;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use std::sync::OnceLock;
 
+use enough::{Stop, StopReason};
 use whereat::At;
 use zencodec::decode::Unsupported;
 use zencodec::decode::{
@@ -83,7 +85,7 @@ static JP2_DECODE_CAPS: DecodeCapabilities = DecodeCapabilities::new()
     .with_inventory(cfg!(feature = "inventory"))
     .with_native_gray(true)
     .with_native_alpha(true)
-    .with_stop(true) // polled before parsing and before decoding; hayro decodes without polling
+    .with_stop(true) // checked at decode boundaries and at Hayro checkpoints
     .with_enforces_max_pixels(true)
     .with_enforces_max_memory(true);
 
@@ -360,8 +362,7 @@ pub struct Jp2Decoder<'a> {
     policy: Option<DecodePolicy>,
     alloc_pref: AllocPref,
     preferred: Vec<SampleLayout>,
-    /// The job's pulse, polled when the decode starts and again once the
-    /// header is parsed, before the codestream is decoded.
+    /// The pulse used at decode boundaries and in Hayro's native checkpoints.
     pulse: SharedPulse,
 }
 
@@ -370,17 +371,36 @@ impl Decode for Jp2Decoder<'_> {
 
     fn decode(self) -> core::result::Result<DecodeOutput, Self::Error> {
         check_pulse(&self.pulse)?;
-        let image =
-            hayro_jpeg2000::Image::new(&self.data, &self.settings).map_err(Jp2Error::Decode)?;
+        let native_stop = self.pulse.may_stop().then(|| {
+            Arc::new(DecodeStop {
+                pulse: self.pulse.clone(),
+                reason: OnceLock::new(),
+            })
+        });
+        let mut settings = self.settings;
+        if let Some(stop) = &native_stop {
+            let stop = stop.clone();
+            settings.cancel = Some(hayro_jpeg2000::CancelHandle::new(move || {
+                stop.check().is_err()
+            }));
+        }
+        let stop: &dyn Stop = match &native_stop {
+            Some(stop) => stop.as_ref(),
+            None => &self.pulse,
+        };
+        let image = hayro_jpeg2000::Image::new(&self.data, &settings).map_err(Jp2Error::Decode)?;
 
         let mut info = image_to_info(&image);
         let header_bits = output_precision(&self.data, image.original_bit_depth());
         let descriptor = pixel_spec(&image, &info, header_bits, &self.preferred)?;
         check_limits(&image, self.limits.as_ref(), &descriptor)?;
-        check_pulse(&self.pulse)?;
+        check_pulse(stop)?;
 
         let mut ctx = hayro_jpeg2000::DecoderContext::default();
-        let decoded = image.decode(&mut ctx).map_err(Jp2Error::Decode)?;
+        let decoded = image.decode(&mut ctx).map_err(|error| match error {
+            hayro_jpeg2000::DecodeError::Cancelled => native_cancelled(stop),
+            error => Jp2Error::Decode(error).into(),
+        })?;
         let components = decoded.components();
         let bits = components
             .iter()
@@ -399,6 +419,7 @@ impl Decode for Jp2Decoder<'_> {
             image.height(),
             descriptor,
             self.alloc_pref,
+            stop,
         )?
         .with_origin(
             info.source_color
@@ -408,6 +429,7 @@ impl Decode for Jp2Decoder<'_> {
         );
 
         apply_policy_to_info(&mut info, self.policy.as_ref());
+        check_pulse(stop)?;
 
         Ok(DecodeOutput::new(pixel_buffer, info).with_source_encoding_details(Jp2SourceEncoding))
     }
@@ -536,7 +558,9 @@ fn pixel_spec(
         (3, false, _) => ChannelOrder::Rgb,
         (4, false, _) => ChannelOrder::Cmyk,
         (4, true, _) => ChannelOrder::Cmyka,
-        _ => ChannelOrder::Generic(channels + u8::from(has_alpha)),
+        _ => ChannelOrder::Generic(channels.checked_add(u8::from(has_alpha)).ok_or_else(|| {
+            Jp2Error::PixelBuffer("channel count exceeds the pixel layout range".into())
+        })?),
     };
     let sample = preferred
         .iter()
@@ -549,6 +573,8 @@ fn pixel_spec(
         } else {
             SampleType::U8
         });
+    let layout = SampleLayout::try_new(sample, order)
+        .map_err(|err| Jp2Error::PixelBuffer(alloc::format!("{err}")))?;
     let alpha = if has_alpha {
         AlphaMode::Straight
     } else {
@@ -590,7 +616,7 @@ fn pixel_spec(
         }
         _ => ColorSpace::untagged(order.channels() as u8, alpha),
     };
-    PixelFormat::new(SampleLayout::new(sample, order), color)
+    PixelFormat::new(layout, color)
         .map_err(|err| Jp2Error::PixelBuffer(alloc::format!("{err}")).into())
 }
 
@@ -600,6 +626,7 @@ fn interleave(
     height: u32,
     spec: PixelFormat,
     alloc_pref: AllocPref,
+    stop: &dyn Stop,
 ) -> CodecResult<PixelBuf> {
     let components = decoded.components();
     let sample_count = components[0].samples().len();
@@ -625,7 +652,9 @@ fn interleave(
         && components.iter().all(|c| c.bit_depth() < 32)
     {
         let mut raw = alloc_zeroed(alloc_pref, true, count).map_err(CodecError::of)?;
-        decoded.store_u8_into(&mut raw);
+        decoded
+            .store_u8_into(&mut raw)
+            .map_err(|_| native_cancelled(stop))?;
         PixelBuf::from_typed(raw, width, height, spec)
     } else {
         // Use f64 so an integer code through 16 bits rounds to the exact
@@ -642,22 +671,73 @@ fn interleave(
         });
         if spec.layout().sample() == SampleType::U16 {
             let mut raw = vec_with_capacity(alloc_pref, true, count).map_err(CodecError::of)?;
-            raw.extend(samples.map(|s| (s * 65535.0).round() as u16));
+            append_samples(
+                &mut raw,
+                count,
+                samples.map(|s| (s * 65535.0).round() as u16),
+                stop,
+            )?;
             PixelBuf::from_typed(raw, width, height, spec)
         } else {
             let mut raw = vec_with_capacity(alloc_pref, true, count).map_err(CodecError::of)?;
-            raw.extend(samples.map(|s| (s * 255.0).round() as u8));
+            append_samples(
+                &mut raw,
+                count,
+                samples.map(|s| (s * 255.0).round() as u8),
+                stop,
+            )?;
             PixelBuf::from_typed(raw, width, height, spec)
         }
     };
     result.map_err(|err| Jp2Error::PixelBuffer(alloc::format!("{err}")).into())
 }
 
-/// Poll the job's pulse; a stop keeps its reason.
-fn check_pulse(stop: &dyn enough::Stop) -> core::result::Result<(), At<CodecError>> {
+fn append_samples<T>(
+    output: &mut Vec<T>,
+    count: usize,
+    mut samples: impl Iterator<Item = T>,
+    stop: &dyn Stop,
+) -> CodecResult<()> {
+    if stop.may_stop() {
+        const CHUNK: usize = 16 * 1024;
+        for _ in 0..count.div_ceil(CHUNK) {
+            check_pulse(stop)?;
+            output.extend(samples.by_ref().take(CHUNK));
+        }
+    } else {
+        output.extend(samples);
+    }
+    Ok(())
+}
+
+/// Hayro's boolean callback and the adapter share the first observed reason.
+struct DecodeStop {
+    pulse: SharedPulse,
+    reason: OnceLock<StopReason>,
+}
+
+impl Stop for DecodeStop {
+    fn check(&self) -> core::result::Result<(), StopReason> {
+        if let Some(&reason) = self.reason.get() {
+            return Err(reason);
+        }
+        self.pulse
+            .check()
+            .map_err(|reason| *self.reason.get_or_init(|| reason))
+    }
+}
+
+fn stopped(reason: StopReason) -> At<CodecError> {
     use whereat::ErrorAtExt;
-    stop.check()
-        .map_err(|reason| CodecError::new(Some("zenjp2"), reason.into()).start_at())
+    CodecError::new(Some("zenjp2"), reason.into()).start_at()
+}
+
+fn native_cancelled(stop: &dyn Stop) -> At<CodecError> {
+    stopped(stop.check().err().unwrap_or(StopReason::Cancelled))
+}
+
+fn check_pulse(stop: &dyn Stop) -> CodecResult<()> {
+    stop.check().map_err(stopped)
 }
 
 /// Check resource limits before decoding. Each cap maps to a distinct

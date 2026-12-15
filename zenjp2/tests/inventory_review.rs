@@ -325,7 +325,7 @@ fn f3_clean_tile_part_has_no_tail() {
 fn f3_packed_headers_are_walked() {
     let sot = find(J2K, &[0xFF, 0x90]);
     let mut f = J2K[..sot].to_vec();
-    f.extend(seg(0x60, &[0, 0, 1, 0xAA]));
+    f.extend(seg(0x60, &[0, 0, 0, 0, 1, 0xAA]));
     f.extend_from_slice(&J2K[sot..]);
     let i = inv(&f);
     assert!(
@@ -804,7 +804,7 @@ fn packed_headers_cs_with(ppm: bool, header_slack: &[u8], body: &[u8]) -> Vec<u8
     let mut f = base[..base.len() - 2].to_vec(); // drop EOC
     if ppm {
         let mut p = vec![0u8]; // Zppm
-        p.extend_from_slice(&(headers.len() as u16).to_be_bytes()); // Nppm
+        p.extend_from_slice(&(headers.len() as u32).to_be_bytes()); // Nppm
         p.extend_from_slice(&headers);
         f.extend(seg(0x60, &p));
     }
@@ -823,6 +823,29 @@ fn packed_headers_cs_with(ppm: bool, header_slack: &[u8], body: &[u8]) -> Vec<u8
     f.extend_from_slice(body);
     f.extend_from_slice(&[0xFF, 0xD9]);
     f
+}
+
+#[test]
+fn ppm_length_and_tile_headers_can_span_segments() {
+    let original = packed_headers_cs(true, b"extra tile data");
+    let marker = find(&original, &[0xff, 0x60]);
+    let payload = [0, 0, 0, 2, 0, 0];
+    let mut split = original[..marker].to_vec();
+    split.extend(seg(0x60, &[0, payload[0], payload[1]]));
+    split.extend(seg(0x60, &[1, payload[2], payload[3], payload[4]]));
+    split.extend(seg(0x60, &[2, payload[5]]));
+    split.extend_from_slice(&original[marker + 11..]);
+
+    assert_eq!(
+        rows(&decode(&split).unwrap()),
+        rows(&decode(&original).unwrap())
+    );
+    let inventory = inv(&split);
+    let extra = find(&split, b"extra tile data") as u64;
+    assert_eq!(
+        leaf_at(&inventory, extra).disposition(),
+        Disposition::Unreferenced
+    );
 }
 
 /// R2-2: with packed headers the body reader stops after the last packet the

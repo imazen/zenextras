@@ -79,6 +79,7 @@ impl zencodec::errors::CategorizedError for Jp2Error {
                 // The one explicit, unambiguous truncation signal hayro
                 // reports — the ideal category for a cut-short bitstream.
                 H::Decoding(DecodingError::UnexpectedEof) => C::Image(I::UnexpectedEof),
+                H::Cancelled => C::Stopped(enough::StopReason::Cancelled),
                 // Explicit "unsupported" naming at the JP2 container level: a
                 // recognized-but-foreign image format/profile.
                 H::Format(FormatError::Unsupported) => C::Image(I::Unsupported(U::Type)),
