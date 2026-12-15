@@ -208,12 +208,7 @@ pub(crate) fn render_pages_inner(pdf: &Pdf, config: &PdfConfig) -> Result<Vec<Re
 
     // Font/image render cache and vello_cpu rasterizer resources, shared across pages.
     let cache = hayro::RenderCache::new();
-    // Keep the unhinted, uncached text rasterization used before Hayro 0.9.
-    let render_settings = hayro::RenderSettings {
-        hinting: false,
-        glyph_caching: false,
-        ..Default::default()
-    };
+    let render_settings = hayro::RenderSettings::default();
     let mut resources = hayro::vello_cpu::Resources::default();
 
     let mut results = Vec::with_capacity(indices.len());
