@@ -64,7 +64,7 @@ impl Usage {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum OcRef<'a> {
     Name(&'a [u8]),
-    Ref(i32, i32),
+    Ref(u32, i32),
 }
 
 pub(crate) fn scan(
@@ -162,7 +162,7 @@ pub(crate) fn scan(
 
 /// The `/OC` reference of a `BDC`'s inline properties dictionary (the last
 /// operand), when it has one.
-fn inline_oc(content: &[u8], operands: &[(Tok, usize, usize)]) -> Option<(i32, i32)> {
+fn inline_oc(content: &[u8], operands: &[(Tok, usize, usize)]) -> Option<(u32, i32)> {
     let &(Tok::DictClose, _, end) = operands.last()? else {
         return None;
     };

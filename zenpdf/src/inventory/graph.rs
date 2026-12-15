@@ -16,7 +16,7 @@ use hayro_syntax::object::{
 use super::lex::ValueKind;
 use super::text;
 
-pub(crate) type Id = (i32, i32);
+pub(crate) type Id = (u32, i32);
 
 /// How the walk reached an object. The context decides which of the
 /// object's keys the decoder reads, and so how its children are reached.

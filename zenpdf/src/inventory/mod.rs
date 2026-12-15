@@ -753,7 +753,7 @@ fn semantics(
         if n % 1024 == 1023 {
             stop.check()?;
         }
-        let in_objstm = id.1 == 0 && u32::try_from(id.0).is_ok_and(|k| listed.contains_key(&k));
+        let in_objstm = id.1 == 0 && listed.contains_key(&id.0);
         if in_objstm && !affordable(&mut lookup_cost) {
             outcome.insert(*id, Outcome::NotLookedUp);
             continue;
@@ -818,7 +818,7 @@ fn semantics(
         if k % 1024 == 1023 {
             stop.check()?;
         }
-        let listed_member = id.1 == 0 && u32::try_from(id.0).is_ok_and(|n| listed.contains_key(&n));
+        let listed_member = id.1 == 0 && listed.contains_key(&id.0);
         if by_id.contains_key(id) || listed_member {
             continue;
         }
@@ -839,7 +839,7 @@ fn semantics(
         if k % 1024 == 1023 {
             stop.check()?;
         }
-        let top = (n as i32, 0);
+        let top = (n, 0);
         if hosts.len() == 1 && !by_id.contains_key(&top) {
             owner.insert(n, hosts[0]);
             continue;
@@ -1661,7 +1661,7 @@ fn objstm_assign(
     let file_base = data_start.filter(|_| m.raw);
     for (k, &(n, off)) in m.members.iter().enumerate() {
         let owned = s.owner.get(&n) == Some(&i);
-        let reach = s.walk.best.get(&(n as i32, 0)).filter(|_| owned);
+        let reach = s.walk.best.get(&(n, 0)).filter(|_| owned);
         let what: Option<Cow<'static, str>> = match reach {
             Some(r) => {
                 best = best.max(r.ctx.rank());
@@ -1878,7 +1878,7 @@ fn emit(
             Kind::Header { .. } => (PartKind::Header, PartTag::None),
             Kind::Comment => (PartKind::Chunk, PartTag::Name(Cow::Borrowed("%"))),
             Kind::Eof => (PartKind::Chunk, PartTag::Name(Cow::Borrowed("%%EOF"))),
-            Kind::Object(o) => (PartKind::Chunk, PartTag::Code(o.num as u32)),
+            Kind::Object(o) => (PartKind::Chunk, PartTag::Code(o.num)),
             Kind::Xref { .. } => (PartKind::Chunk, PartTag::Name(Cow::Borrowed("xref"))),
             Kind::Trailer { .. } => (PartKind::Chunk, PartTag::Name(Cow::Borrowed("trailer"))),
             Kind::StartXref { .. } => (PartKind::Chunk, PartTag::Name(Cow::Borrowed("startxref"))),
@@ -1914,7 +1914,7 @@ fn emit(
                 Some(id),
                 Part::new(
                     PartKind::Extent,
-                    PartTag::Code(o.num as u32),
+                    PartTag::Code(o.num),
                     r64(&(sd.data.start..read_end)),
                     d,
                 )
