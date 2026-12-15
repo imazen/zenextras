@@ -12,6 +12,7 @@
 #   pub modules                                 2
 #   pub types (struct/enum/trait/alias)         9
 #   pub consts/statics                          8
+#   free functions                              1
 #   inherent methods                            8
 #   enum variants                               2
 #   trait roster entries (type × trait)        31
@@ -21,9 +22,9 @@
 # per-module pub lines:
 #   (root)                           12
 #   codec                            16
-#   collection                        1
+#   collection                        2
 
-## items (29 lines)
+## items (30 lines)
 
 pub mod codec
 pub struct codec::TiffCodecDecoder<'a>
@@ -52,6 +53,7 @@ pub struct codec::TiffSourceEncoding
 pub mod collection
 #[non_exhaustive] pub struct collection::TiffCollectionFactory
 pub const fn collection::TiffCollectionFactory::new() -> Self
+pub fn collection::encode_pages(impl core::iter::traits::collect::IntoIterator<Item = core::result::Result<zencodec::image::ImageOutput, zencodec::collection::Cause>>, &TiffEncodeConfig, &dyn enough::Stop) -> core::result::Result<alloc::vec::Vec<u8>, zencodec::collection::Cause>
 pub TiffError::Limit(zencodec::limits::LimitExceeded)
 pub TiffError::Unsupported(zencodec::capabilities::UnsupportedOperation)
 
