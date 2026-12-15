@@ -19,6 +19,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  ZENTIFF_REV: 5945aab6b231acfbf72d84d6b0b535b0e5a414d1
   CI: true
 
 jobs:
@@ -165,13 +166,18 @@ jobs:
         run: cross test --workspace --target i686-unknown-linux-gnu
 
   # ==========================================================================
-  # WASI check for the supported inventory adapter
+  # WASI builds of the standalone TIFF adapters at the consumer pin
   # ==========================================================================
   wasm:
     name: WASM (wasm32-wasip1)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          repository: imazen/zentiff
+          ref: ${{ env.ZENTIFF_REV }}
+          path: standalone-zentiff
+          persist-credentials: false
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -180,12 +186,14 @@ jobs:
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: standalone-zentiff
 
-      - name: Check WASM inventory
-        run: cargo check --locked -p zenexr --no-default-features --features inventory --target wasm32-wasip1
+      - name: Check zentiff WASM inventory
+        run: cargo check --locked --manifest-path standalone-zentiff/Cargo.toml --no-default-features --features inventory --target wasm32-wasip1
 
       - name: Check WASM without default features
-        run: cargo check --locked -p zenexr --no-default-features --target wasm32-wasip1
+        run: cargo check --locked --manifest-path standalone-zentiff/Cargo.toml --no-default-features --target wasm32-wasip1
 
   # ==========================================================================
   # Clippy
@@ -244,6 +252,32 @@ jobs:
 
       - name: Check MSRV
         run: cargo +1.99.0 check --workspace --all-features
+
+  tiff-inventory-oracle:
+    name: TIFF inventory independent reader
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: standalone-zentiff
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: imazen/zentiff
+          ref: ${{ env.ZENTIFF_REV }}
+          path: standalone-zentiff
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: standalone-zentiff
+      - name: Install ExifTool and TIFF readers
+        run: sudo apt-get update && sudo apt-get install -y libimage-exiftool-perl libtiff-tools imagemagick
+      - name: Compare TIFF inventory ranges
+        env:
+          INVENTORY_ORACLE_EXIFTOOL: exiftool
+        run: cargo test --locked --features inventory --test backend inventory::exiftool_oracle_agrees -- --exact --nocapture
+      - name: Compare TIFF alpha with libtiff and ImageMagick
+        run: ZENTIFF_ALPHA_ORACLE_DIR="$RUNNER_TEMP/zentiff-alpha" bash zentiff/tests/extra_samples_oracles.sh
 
   pdf-inventory-oracle:
     name: PDF inventory independent readers
