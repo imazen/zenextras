@@ -6,25 +6,25 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenpdf.txt 78 lines (supported surface) | zenpdf.features.txt 0 added (features: inventory,zencodec) | zenpdf.internal.txt 2 lines (2 hidden + 0 excluded-feature)
+# files: zenpdf.txt 81 lines (supported surface) | zenpdf.features.txt 0 added (features: inventory,zencodec) | zenpdf.internal.txt 2 lines (2 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                 1
-#   pub types (struct/enum/trait/alias)         8
+#   pub types (struct/enum/trait/alias)         9
 #   pub consts/statics                          1
 #   free functions                              4
-#   inherent methods                            5
+#   inherent methods                            6
 #   struct fields                              27
 #   enum variants                              22
-#   trait roster entries (type × trait)        26
-#   auto-trait-complete types                   5
+#   trait roster entries (type × trait)        30
+#   auto-trait-complete types                   6
 #   auto-trait exceptions                       2
 #
 # per-module pub lines:
-#   (root)                           68
+#   (root)                           70
 
-## items (68 lines)
+## items (70 lines)
 
 pub mod zenpdf
 pub enum PageSelection
@@ -35,7 +35,7 @@ pub PageSelection::Range::end: u32
 pub PageSelection::Range::start: u32
 pub PageSelection::Single(u32)
 #[non_exhaustive] pub enum PdfError
-pub PdfError::Buffer(whereat::at::At<zenpixels::buffer::BufferError>)
+pub PdfError::Buffer(whereat::at::At<zenpixels::pixel_ops::BufferError>)
 pub PdfError::DimensionOverflow
 pub PdfError::DimensionOverflow::height: u32
 pub PdfError::DimensionOverflow::width: u32
@@ -68,6 +68,8 @@ pub RenderBounds::FitBox::width: u32
 pub RenderBounds::FitHeight(u32)
 pub RenderBounds::FitWidth(u32)
 pub RenderBounds::Scale(f32)
+#[non_exhaustive] pub struct PdfCollectionFactory
+pub fn PdfCollectionFactory::new(PdfDecoderConfig) -> Self
 pub struct PdfConfig
 pub PdfConfig::background: [u8; 4]
 pub PdfConfig::bounds: RenderBounds
@@ -84,7 +86,7 @@ pub RenderLimits::max_pages: usize
 pub RenderLimits::max_pixels_per_page: u64
 pub fn RenderLimits::unlimited() -> Self
 pub struct RenderedPage
-pub RenderedPage::buffer: zenpixels::buffer::PixelBuf
+pub RenderedPage::buffer: zenpixels::pixel::buf::PixelBuf
 pub RenderedPage::index: u32
 pub RenderedPage::source_height_pt: f32
 pub RenderedPage::source_width_pt: f32
@@ -95,18 +97,19 @@ pub fn render_page(&[u8], u32, &RenderBounds) -> Result<RenderedPage>
 pub fn render_pages(&[u8], &PdfConfig) -> Result<alloc::vec::Vec<RenderedPage>>
 pub type Result<T> = core::result::Result<T, PdfError>
 
-## trait impls (7 types)
+## trait impls (8 types)
 
 PageSelection: Clone, Debug, Default
+PdfCollectionFactory: Clone, Debug, Default, zencodec::collection::factory::CollectionFactory
 PdfConfig: Clone, Debug, Default
 PdfDecoderConfig: Clone, Debug, Default, zencodec::traits::decoding::DecoderConfig
-PdfError: Debug, Display, Error, From<whereat::at::At<zenpixels::buffer::BufferError>>, From<zencodec::capabilities::UnsupportedOperation>, From<zencodec::limits::LimitExceeded>, zencodec::error::CategorizedError
+PdfError: Debug, Display, Error, From<whereat::at::At<zenpixels::pixel_ops::BufferError>>, From<zencodec::capabilities::UnsupportedOperation>, From<zencodec::limits::LimitExceeded>, zencodec::error::CategorizedError
 RenderBounds: Clone, Copy, Debug, Default
 RenderLimits: Clone, Copy, Debug, Default
 whereat::at::At<zencodec::error::CodecError>: From<PdfError>
 
 ## auto traits
 
-5 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+6 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 PdfError: !RefUnwindSafe !UnwindSafe
 RenderedPage: !RefUnwindSafe !UnwindSafe
