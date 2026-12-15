@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zentiff.txt 112 lines (supported surface) | zentiff.features.txt 40 added (features: all-codecs,deflate,fax,inventory,jpeg,lzw,std,webp,zencodec,zenjpeg,zstd) | zentiff.internal.txt 16 lines (6 hidden + 38 excluded-feature)
+# files: zentiff.txt 112 lines (supported surface) | zentiff.features.txt 44 added (features: all-codecs,collections,deflate,fax,inventory,jpeg,lzw,std,webp,zencodec,zenjpeg,zstd) | zentiff.internal.txt 22 lines (9 hidden + 38 excluded-feature)
 
 ## summary
 #
@@ -65,7 +65,7 @@ pub Compression::Uncompressed
 pub Predictor::Horizontal
 pub Predictor::None
 #[non_exhaustive] pub enum TiffError
-pub TiffError::Buffer(zenpixels::buffer::BufferError)
+pub TiffError::Buffer(zenpixels::pixel_ops::BufferError)
 pub TiffError::Decode(alloc::string::String)
 pub TiffError::Encode(alloc::string::String)
 pub TiffError::IntSizeOverflow
@@ -89,7 +89,7 @@ pub const fn TiffDecodeConfig::with_max_pixels(self, u64) -> Self
 pub const fn TiffDecodeConfig::with_max_width(self, u32) -> Self
 #[non_exhaustive] pub struct TiffDecodeOutput
 pub TiffDecodeOutput::info: TiffInfo
-pub TiffDecodeOutput::pixels: zenpixels::buffer::PixelBuf
+pub TiffDecodeOutput::pixels: zenpixels::pixel::buf::PixelBuf
 #[non_exhaustive] pub struct TiffEncodeConfig
 pub TiffEncodeConfig::big_tiff: bool
 pub TiffEncodeConfig::compression: Compression
@@ -121,8 +121,8 @@ pub TiffInfo::x_resolution: core::option::Option<(u32, u32)>
 pub TiffInfo::xmp: core::option::Option<alloc::vec::Vec<u8>>
 pub TiffInfo::y_resolution: core::option::Option<(u32, u32)>
 pub fn decode(&[u8], &TiffDecodeConfig, &dyn enough::Stop) -> core::result::Result<TiffDecodeOutput, whereat::at::At<TiffError>>
-pub fn encode(&zenpixels::buffer::PixelView<'_>, &TiffEncodeConfig, &dyn enough::Stop) -> core::result::Result<alloc::vec::Vec<u8>, whereat::at::At<TiffError>>
-pub fn encode_into(&zenpixels::buffer::PixelView<'_>, &TiffEncodeConfig, &dyn enough::Stop, &mut alloc::vec::Vec<u8>) -> core::result::Result<(), whereat::at::At<TiffError>>
+pub fn encode(&zenpixels::pixel::view::PixelView<'_>, &TiffEncodeConfig, &dyn enough::Stop) -> core::result::Result<alloc::vec::Vec<u8>, whereat::at::At<TiffError>>
+pub fn encode_into(&zenpixels::pixel::view::PixelView<'_>, &TiffEncodeConfig, &dyn enough::Stop, &mut alloc::vec::Vec<u8>) -> core::result::Result<(), whereat::at::At<TiffError>>
 pub fn probe(&[u8]) -> core::result::Result<TiffInfo, whereat::at::At<TiffError>>
 pub type Result<T> = core::result::Result<T, whereat::at::At<TiffError>>
 
@@ -133,7 +133,7 @@ Predictor: Clone, Copy, Debug, Default, Eq, PartialEq
 TiffDecodeConfig: Clone, Debug, Default
 TiffDecodeOutput: Debug
 TiffEncodeConfig: Clone, Debug, Default
-TiffError: Debug, Display, Error, From<enough::reason::StopReason>, From<tiff::error::TiffError>, From<zenpixels::buffer::BufferError>
+TiffError: Debug, Display, Error, From<enough::reason::StopReason>, From<tiff::error::TiffError>, From<zenpixels::pixel_ops::BufferError>
 TiffInfo: Clone, Debug
 sweep::SweepAxes: Clone, Debug
 sweep::SweepCell: Clone, Debug
