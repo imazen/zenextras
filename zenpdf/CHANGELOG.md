@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - Unreleased
+
+- Render individual PDF pages through the zencodec image-collection API.
+- Update the renderer to Hayro 0.10 and use its rendering defaults.
 - Zeroed allocation helpers request allocator-zeroed storage while preserving allocation errors and infallible failure handling.
 
 ### Fixed
@@ -17,10 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fuzz/regression/fuzz_render/` with the farm's OOM/slow-unit artifacts, all
   verified fixed on current main (zenextras#13, #14).
 
-### QUEUED BREAKING CHANGES
-<!-- Breaking changes that will ship together in the next minor (0.x) release.
-     Do NOT ship these piecemeal — batch them. -->
-- Requires zencodec `>=0.2.0`: `PdfDecodeJob` implements `with_pulse`.
+### Breaking changes
+
+- Uses zenpixels 0.6 and zencodec 0.2. `PdfDecodeJob` implements `with_pulse`.
+- `RenderedPage` no longer implements `UnwindSafe` or `RefUnwindSafe`.
 - `PdfError::InvalidPdf(String)` removed, replaced by `PdfError::Malformed`
   (unit) and `PdfError::Encrypted(hayro::hayro_syntax::DecryptionError)` —
   de-stringifies the hayro error match instead of formatting `{e:?}` into one
@@ -57,10 +61,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- deps: `zencodec = "0.1.26"` and `zencodec-testkit = "0.1.0"` from crates.io;
-  the workspace-root `[patch.crates-io]` 44ca7927 git-rev pin and the git-rev
-  testkit dev-dep are dropped. No source change — the two-level
-  `ErrorCategory` taxonomy was already implemented against the pre-release.
 - Docs: README overhaul — CI badge retargeted to the `zenextras` workflow;
   refreshed crosslink footer; split a CI-badge-only `README.crates.md`
   (`readme = "README.crates.md"`, `README.md` retained for the `include_str!`
@@ -71,9 +71,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fixed u16 rendering-backend ceiling (`Request(Invalid(Parameters))`, not a
   configurable resource limit); `TooManyPages` → `Resource(Limits(Frames))`;
   `PixelLimitExceeded` → `Resource(Limits(Pixels))`.
-- Bump `zencodec` dependency to 0.1.25 (git-pinned via workspace
-  `[patch.crates-io]` to an unreleased rev pending 0.1.26 — see QUEUED
-  BREAKING CHANGES above).
 
 ## [0.2.0] - 2026-04-17
 
