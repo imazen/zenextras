@@ -12,7 +12,7 @@ limits, and zencodec integration.
 
 ```toml
 [dependencies]
-zenpdf = "0.2.0"
+zenpdf = "0.3.0"
 ```
 
 ```rust,no_run
