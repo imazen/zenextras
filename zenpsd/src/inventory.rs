@@ -256,9 +256,15 @@ pub(crate) fn inventory(
                 PartKind::Chunk,
                 PartTag::Name(Cow::Borrowed("Layers")),
                 r64(&layout.layer_mask_data_range),
-                Disposition::Skipped,
+                if layout.info.header.extra_planes().is_some() {
+                    struct_disp
+                } else {
+                    Disposition::Skipped
+                },
             )
-            .with_detail("layer records and global mask; skipped by merged-render decoder"),
+            .with_detail(
+                "layer records and global mask, including merged transparency declarations",
+            ),
         )?;
     }
 
@@ -446,6 +452,15 @@ fn map_image_resources(
                 "ResolutionInfo",
                 "ResolutionInfo (0x03ED); not used for pixel decoding".into(),
             ),
+            1006 | 1007 | 1043 | 1045 | 1053 | 1067 | 1077
+                if layout.info.header.extra_planes().is_some() =>
+            {
+                (
+                    struct_disp,
+                    "ExtraChannels",
+                    format!("merged transparency evidence ({id:#06x})"),
+                )
+            }
             0x03EE | 0x0415 => (
                 Disposition::Skipped,
                 "AlphaChannelNames",

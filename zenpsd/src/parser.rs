@@ -205,8 +205,9 @@ pub struct ResolutionInfo {
     pub v_unit: ResolutionUnit,
 }
 
-/// Parsed 26-byte PSD/PSB File Header.
+/// File header plus the resolved transparency of the merged image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PsdHeader {
     /// PSD (v1) or PSB (v2).
     pub version: Version,
@@ -220,23 +221,22 @@ pub struct PsdHeader {
     pub depth: BitDepth,
     /// Color mode of the document.
     pub color_mode: ColorMode,
+    merged_alpha: bool,
 }
 
 impl PsdHeader {
-    /// Number of channels actually consumed when decoding the merged image
-    /// (`base_channels`, plus `1` if at least one extra alpha channel is present
-    /// for Grayscale, Duotone, RGB, or CMYK).
-    pub fn used_channels(&self) -> u16 {
-        let base = self.color_mode.base_channels().unwrap_or(self.channels);
-        if matches!(
+    pub(crate) fn extra_planes(&self) -> Option<usize> {
+        let base = self.color_mode.base_channels()?;
+        (matches!(
             self.color_mode,
             ColorMode::Grayscale | ColorMode::Duotone | ColorMode::Rgb | ColorMode::Cmyk
-        ) && self.channels > base
-        {
-            base + 1
-        } else {
-            base
-        }
+        ) && self.channels > base)
+            .then(|| usize::from(self.channels - base))
+    }
+
+    /// Input planes used for the composite, excluding saved masks and spot plates.
+    pub fn used_channels(&self) -> u16 {
+        self.color_mode.base_channels().unwrap_or(self.channels) + u16::from(self.merged_alpha)
     }
 
     /// Whether the decoded output carries an alpha channel (either via an extra
@@ -245,7 +245,7 @@ impl PsdHeader {
         match self.color_mode {
             ColorMode::Indexed => metadata.transparency_index.is_some_and(|i| i < 256),
             ColorMode::Grayscale | ColorMode::Duotone | ColorMode::Rgb | ColorMode::Cmyk => {
-                self.used_channels() > self.color_mode.base_channels().unwrap_or(0)
+                self.merged_alpha
             }
             _ => false,
         }
@@ -337,7 +337,7 @@ pub struct PsdMetadata {
 /// Probed structure and metadata of a PSD/PSB file without decoding scanlines.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PsdInfo {
-    /// Parsed 26-byte File Header.
+    /// Parsed file header and resolved composite transparency.
     pub header: PsdHeader,
     /// Compression method of the merged Image Data section.
     pub compression: Compression,
@@ -384,7 +384,7 @@ impl DecodedPsd {
         &self.info
     }
 
-    /// Borrow the parsed 26-byte PSD header.
+    /// Borrow the header with resolved composite transparency.
     pub fn header(&self) -> &PsdHeader {
         &self.info.header
     }
@@ -518,13 +518,14 @@ pub(crate) fn parse_file_header(data: &[u8]) -> Result<(PsdHeader, bool)> {
             width,
             depth,
             color_mode,
+            merged_alpha: false,
         },
         reserved_zero,
     ))
 }
 
 pub(crate) fn parse_layout(data: &[u8]) -> Result<ParsedLayout> {
-    let (header, reserved_zero) = parse_file_header(data)?;
+    let (mut header, reserved_zero) = parse_file_header(data)?;
 
     // 2. Color Mode Data Section
     let color_mode_len =
@@ -573,7 +574,7 @@ pub(crate) fn parse_layout(data: &[u8]) -> Result<ParsedLayout> {
         return Err(at!(PsdError::UnexpectedEof));
     }
     let resources_data_range = resources_start..resources_end;
-    let metadata = parse_image_resources(&data[resources_data_range.clone()])?;
+    let (metadata, extras) = parse_image_resources(&data[resources_data_range.clone()])?;
 
     // 4. Layer and Mask Information Section
     let (layer_mask_len, layer_mask_len_bytes) = match header.version {
@@ -597,6 +598,11 @@ pub(crate) fn parse_layout(data: &[u8]) -> Result<ParsedLayout> {
         return Err(at!(PsdError::UnexpectedEof));
     }
     let layer_mask_data_range = layer_mask_start..layer_mask_end;
+
+    if let Some(extra) = header.extra_planes() {
+        header.merged_alpha =
+            extras.merged_alpha(&data[layer_mask_data_range.clone()], header.version, extra);
+    }
 
     // 5. Image Data Section (starts with u16 compression)
     let raw_comp = read_u16_be(data, layer_mask_end).ok_or_else(|| at!(PsdError::UnexpectedEof))?;
@@ -632,7 +638,113 @@ pub(crate) fn is_resource_signature(sig: &[u8]) -> bool {
     )
 }
 
-fn parse_image_resources(res_bytes: &[u8]) -> Result<PsdMetadata> {
+// Layer info and global additional-layer-info blocks are length delimited.
+// Never search for tag bytes in compressed layer data or a global mask.
+fn layer_transparency(mut data: &[u8], version: Version) -> Option<bool> {
+    fn block<'a>(data: &mut &'a [u8], long: bool) -> Option<&'a [u8]> {
+        let (len, body) = if long {
+            (usize::try_from(read_u64_be(data, 0)?).ok()?, data.get(8..)?)
+        } else {
+            (read_u32_be(data, 0)? as usize, data.get(4..)?)
+        };
+        let (section, rest) = body.split_at_checked(len)?;
+        *data = rest;
+        Some(section)
+    }
+    let large = version == Version::Psb;
+    let layers = block(&mut data, large)?;
+    let mut count = read_u16_be(layers, 0).unwrap_or(0) as i16;
+    if count < 0 {
+        return Some(true);
+    }
+    // Some writers omit the empty global layer mask.
+    let tagged = |d: &[u8]| matches!(d.get(..4), Some(b"8BIM" | b"8B64"));
+    if tagged(data) || block(&mut data, false).is_some() {
+        while let Some((tag, rest)) = data.split_at_checked(8) {
+            if !matches!(&tag[..4], b"8BIM" | b"8B64") {
+                break;
+            }
+            let key = &tag[4..];
+            let long = large
+                && matches!(
+                    key,
+                    b"LMsk"
+                        | b"Lr16"
+                        | b"Lr32"
+                        | b"Layr"
+                        | b"Mt16"
+                        | b"Mt32"
+                        | b"Mtrn"
+                        | b"Alph"
+                        | b"FMsk"
+                        | b"lnk2"
+                        | b"FEid"
+                        | b"FXid"
+                        | b"PxSD"
+                        | b"cinf"
+                        | b"lnk3"
+                        | b"lnkE"
+                        | b"FELS"
+                        | b"pths"
+                        | b"extd"
+                        | b"extn"
+                        | b"artd"
+                );
+            data = rest;
+            let Some(value) = block(&mut data, long) else {
+                break;
+            };
+            match key {
+                b"Mtrn" | b"Mt16" | b"Mt32" => return Some(true),
+                b"Layr" | b"Lr16" | b"Lr32" => {
+                    if let Some(n) = read_u16_be(value, 0) {
+                        if (n as i16) < 0 {
+                            return Some(true);
+                        }
+                        count = count.max(n as i16);
+                    }
+                }
+                _ => {}
+            }
+            // Accept even padding and the four-byte global block alignment.
+            let even = value.len() & 1;
+            let pad = if data.get(even..).is_some_and(tagged) {
+                even
+            } else {
+                value.len().wrapping_neg() % 4
+            };
+            let Some(next) = data.get(pad..) else { break };
+            data = next;
+        }
+    }
+    (count > 0).then_some(false)
+}
+
+#[derive(Default)]
+struct ExtraChannels {
+    saved: bool,
+    ids: Option<(u32, usize)>,
+}
+
+impl ExtraChannels {
+    fn merged_alpha(&self, layers: &[u8], version: Version, extra: usize) -> bool {
+        // A negative layer count or a transparency tag explicitly reserves the
+        // first extra plane. Saved masks and spot plates may follow it.
+        let layer = layer_transparency(layers, version);
+        if let Some(alpha) = layer {
+            return alpha;
+        }
+        if let Some((first, count)) = self.ids {
+            // Short ID lists are right-aligned and cannot identify the first extra.
+            return first == 0 && count == extra;
+        }
+        // Legacy flat RGBA has just one unlabelled extra plane.
+        extra == 1 && !self.saved
+    }
+}
+
+fn parse_image_resources(res_bytes: &[u8]) -> Result<(PsdMetadata, ExtraChannels)> {
+    let mut extras = ExtraChannels::default();
     let mut meta = PsdMetadata::default();
     let mut pos = 0usize;
     while pos < res_bytes.len() {
@@ -697,7 +809,17 @@ fn parse_image_resources(res_bytes: &[u8]) -> Result<PsdMetadata> {
                     v_unit,
                 });
             }
+            // One legacy display record is 14 bytes, the newer format uses
+            // a 4-byte version followed by 13-byte records.
+            1007 if payload.len() >= 14 => extras.saved = true,
+            1077 if payload.len() >= 17 => extras.saved = true,
+            1043 | 1067 if !payload.is_empty() => extras.saved = true,
+            1045 if payload.len() > 4 => extras.saved = true,
+            1053 if payload.len() >= 4 && payload.len().is_multiple_of(4) => {
+                extras.ids = read_u32_be(payload, 0).map(|first| (first, payload.len() / 4));
+            }
             0x03EE => {
+                extras.saved |= payload.len() > 1;
                 // Alpha channel names (series of Pascal strings)
                 let mut i = 0;
                 while i < payload.len() {
@@ -737,7 +859,7 @@ fn parse_image_resources(res_bytes: &[u8]) -> Result<PsdMetadata> {
         }
         pos = padded_end.min(res_bytes.len());
     }
-    Ok(meta)
+    Ok((meta, extras))
 }
 
 /// Decompress and interleave the merged Image Data section.

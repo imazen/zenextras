@@ -539,3 +539,148 @@ fn non_psd_and_trailing_bytes_inventory() {
             .any(|p| p.disposition() == Disposition::Metadata(MetadataKind::Xmp))
     );
 }
+
+#[test]
+fn saved_channels_do_not_become_composite_transparency() {
+    for (version, mode, base) in [(1, 4, 4), (2, 3, 3), (1, 1, 1)] {
+        for kinds in [&[2, 2, 2][..], &[2, 1], &[0], &[1], &[2]] {
+            let mut display = 1u32.to_be_bytes().to_vec();
+            for kind in kinds {
+                display.extend([0; 12]);
+                display.push(*kind);
+            }
+            let resources = build_resource_block(b"8BIM", 1077, b"", &display);
+            let mut samples = vec![255; base];
+            samples.extend((0..kinds.len()).map(|i| 42 + i as u8));
+            for compression in [0, 2] {
+                let data = if compression == 0 {
+                    samples.clone()
+                } else {
+                    zlib_compress(&samples)
+                };
+                let file = build_psd(
+                    version,
+                    samples.len() as u16,
+                    1,
+                    1,
+                    8,
+                    mode,
+                    &[],
+                    &resources,
+                    &[],
+                    compression,
+                    &data,
+                );
+                let info = probe(&file).unwrap();
+                assert!(!info.header.has_alpha(&info.metadata));
+                assert_eq!(info.header.used_channels(), base as u16);
+                let decoded = decode(&file).unwrap();
+                let expected = if mode == 1 { &[255][..] } else { &[255; 3][..] };
+                assert_eq!(decoded.pixels().as_view().row(0), expected);
+                zencodec_testkit::check_inventory(PsdDecoderConfig::new(), &file).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn layer_evidence_and_identifiers_disambiguate_extra_planes() {
+    let saved = build_resource_block(b"8BIM", 1006, b"", b"\x03Ink");
+    let stored = build_resource_block(b"8BIM", 1053, b"", &7u32.to_be_bytes());
+    let transparency = build_resource_block(b"8BIM", 1053, b"", &[0; 8]);
+    for version in [1, 2] {
+        let len = |n: u32| {
+            if version == 1 {
+                n.to_be_bytes().to_vec()
+            } else {
+                u64::from(n).to_be_bytes().to_vec()
+            }
+        };
+        let check = |layers: &[u8], resources: &[u8], alpha: bool| {
+            let file = build_psd(
+                version,
+                5,
+                1,
+                1,
+                8,
+                3,
+                &[],
+                resources,
+                layers,
+                0,
+                &[12, 34, 56, 78, 90],
+            );
+            zencodec_testkit::check_inventory(PsdDecoderConfig::new(), &file).unwrap();
+            let image = decode(&file).unwrap();
+            assert_eq!(image.header().has_alpha(image.metadata()), alpha);
+            let pixel = [12, 34, 56, 78];
+            assert_eq!(
+                image.pixels().as_view().row(0),
+                &pixel[..3 + usize::from(alpha)]
+            );
+        };
+        check(&[], &[], false);
+        check(
+            &[],
+            &build_resource_block(b"8BIM", 1053, b"", &[0; 4]),
+            false,
+        );
+        check(&[], &saved, false);
+        check(&[], &stored, false);
+        check(&[], &transparency, true);
+        check(
+            &[],
+            &build_resource_block(b"8BIM", 1007, b"", &[0; 14]),
+            false,
+        );
+        let mut layers = len(2);
+        layers.extend(1i16.to_be_bytes());
+        check(&layers, &[], false);
+        check(&layers, &transparency, false);
+        let mut merged = len(2);
+        merged.extend((-1i16).to_be_bytes());
+        check(&merged, &saved, true);
+        let mut omitted = layers.clone();
+        omitted.extend(b"8BIMcinf");
+        omitted.extend(len(2));
+        omitted.extend([1, 2]); // even alignment
+        omitted.extend(b"8BIMMt16");
+        omitted.extend(len(0));
+        check(&omitted, &stored, true);
+        layers.extend([0; 4]); // Empty global mask
+        layers.extend(b"8BIMtest");
+        layers.extend(1u32.to_be_bytes());
+        layers.extend([1, 0, 0, 0]); // Payload and four-byte alignment
+        for key in [b"Mtrn", b"Mt16", b"Mt32", b"Lr16", b"Lr32", b"Layr"] {
+            let mut tagged = layers.clone();
+            tagged.extend(b"8BIM");
+            tagged.extend(key);
+            if key[0] == b'M' {
+                tagged.extend(len(0));
+            } else {
+                tagged.extend(len(2));
+                tagged.extend((-1i16).to_be_bytes());
+                tagged.extend([0, 0]);
+            }
+            check(&tagged, &stored, true);
+            check(&tagged[..tagged.len() - 5], &stored, false);
+        }
+    }
+}
+
+#[test]
+fn empty_catalogs_preserve_legacy_unlabelled_transparency() {
+    for (id, payload) in [
+        (1077, &[0, 0, 0, 1][..]),
+        (1006, &[0]),
+        (1045, &[0; 4]),
+        (1053, &[0; 2]),
+    ] {
+        let resources = build_resource_block(b"8BIM", id, b"", payload);
+        let file = build_psd(1, 4, 1, 1, 8, 3, &[], &resources, &[], 0, &[1, 2, 3, 4]);
+        assert_eq!(
+            decode(&file).unwrap().pixels().as_view().row(0),
+            &[1, 2, 3, 4]
+        );
+    }
+}

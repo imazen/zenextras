@@ -8,6 +8,8 @@ section rather than compositing layers, while parsing the File Header, Color
 Mode Data (including 8-bit indexed palettes), and Image Resources (ICC
 profiles, EXIF, XMP, resolution info, version info, and alpha channel metadata).
 
+The merged decoder uses layer and channel declarations to distinguish transparency from saved masks and spot plates. It treats a single unlabelled extra plane in a flat image as alpha. It does not simulate inks or return separate plates.
+
 ## Features
 
 - **Formats**: PSD (`version = 1`, up to 30,000 × 30,000) and PSB (`version = 2`, up to 300,000 × 300,000).
