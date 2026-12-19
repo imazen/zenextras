@@ -2104,7 +2104,7 @@ version = "0.1.0"
 dependencies = [
  "enough",
  "exr",
- "miniz_oxide 0.8.9",
+ "miniz_oxide 0.9.1",
  "thiserror 2.0.21",
  "whereat",
  "zencodec",
