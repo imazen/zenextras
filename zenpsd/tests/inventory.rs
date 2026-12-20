@@ -5,7 +5,10 @@ use std::io::Write;
 use zencodec::decode::{Decode, DecodeJob, DecodePolicy, DecoderConfig};
 use zencodec::inventory::{Disposition, Inventory, MetadataKind, PartTag};
 use zenpixels::PixelFormat;
-use zenpsd::{ColorMode, Compression, PsdDecoderConfig, ResolutionUnit, Version, decode, probe};
+use zenpsd::{
+    BitDepth, ColorMode, Compression, PsdDecoderConfig, PsdHeader, PsdInfo, PsdMetadata,
+    ResolutionUnit, Version, decode, probe,
+};
 
 fn inventory_of(data: &[u8]) -> Inventory {
     let inv = PsdDecoderConfig::new()
@@ -572,9 +575,17 @@ fn saved_channels_do_not_become_composite_transparency() {
                     &data,
                 );
                 let info = probe(&file).unwrap();
+                assert!(!info.has_alpha());
                 assert!(!info.header.has_alpha(&info.metadata));
-                assert_eq!(info.header.used_channels(), base as u16);
+                assert_eq!(info.metadata.merged_alpha, Some(false));
+                assert_eq!(info.used_channels(), base as u16);
+                assert_eq!(info.header.used_channels(), (base + 1) as u16);
                 let decoded = decode(&file).unwrap();
+                assert_eq!(&info.output_descriptor(), decoded.pixels().format());
+                assert_eq!(
+                    &info.header.output_descriptor(&info.metadata),
+                    decoded.pixels().format()
+                );
                 let expected = if mode == 1 { &[255][..] } else { &[255; 3][..] };
                 assert_eq!(decoded.pixels().as_view().row(0), expected);
                 zencodec_testkit::check_inventory(PsdDecoderConfig::new(), &file).unwrap();
@@ -674,6 +685,7 @@ fn empty_catalogs_preserve_legacy_unlabelled_transparency() {
         (1077, &[0, 0, 0, 1][..]),
         (1006, &[0]),
         (1045, &[0; 4]),
+        (1045, &[0, 0, 0, 1, 0, 0]),
         (1053, &[0; 2]),
     ] {
         let resources = build_resource_block(b"8BIM", id, b"", payload);
@@ -682,5 +694,140 @@ fn empty_catalogs_preserve_legacy_unlabelled_transparency() {
             decode(&file).unwrap().pixels().as_view().row(0),
             &[1, 2, 3, 4]
         );
+    }
+}
+
+#[test]
+fn header_remains_wire_only_for_old_and_new_callers() {
+    let header = PsdHeader {
+        version: Version::Psd,
+        channels: 4,
+        height: 1,
+        width: 1,
+        depth: BitDepth::Eight,
+        color_mode: ColorMode::Rgb,
+    };
+    let default_meta = PsdMetadata::default();
+    assert!(header.has_alpha(&default_meta));
+    assert_eq!(
+        header.output_descriptor(&default_meta),
+        PixelFormat::RGBA8_SRGB
+    );
+
+    let spot_meta = PsdMetadata {
+        merged_alpha: Some(false),
+        ..Default::default()
+    };
+    let info = PsdInfo {
+        header,
+        compression: Compression::Raw,
+        metadata: spot_meta,
+    };
+    assert!(!info.has_alpha());
+    assert!(!info.header.has_alpha(&info.metadata));
+    assert_eq!(info.used_channels(), 3);
+    assert_eq!(info.header.used_channels(), 4);
+    assert_eq!(info.output_descriptor(), PixelFormat::RGB8_SRGB);
+
+    // Indexed transparency adds output alpha without consuming a second stored plane.
+    let indexed = PsdInfo {
+        header: PsdHeader {
+            channels: 1,
+            color_mode: ColorMode::Indexed,
+            ..header
+        },
+        compression: Compression::Raw,
+        metadata: PsdMetadata {
+            transparency_index: Some(0),
+            ..Default::default()
+        },
+    };
+    assert!(indexed.has_alpha());
+    assert_eq!(indexed.used_channels(), 1);
+    assert_eq!(indexed.output_descriptor(), PixelFormat::RGBA8_SRGB);
+}
+
+#[test]
+fn psb_and_psd_tag_lengths_stay_aligned_before_layer_evidence() {
+    let stored = build_resource_block(b"8BIM", 1053, b"", &7u32.to_be_bytes());
+    let zero_ids = build_resource_block(b"8BIM", 1053, b"", &[0; 8]);
+    for version in [1u16, 2] {
+        let len = |n: u32| {
+            if version == 1 {
+                n.to_be_bytes().to_vec()
+            } else {
+                u64::from(n).to_be_bytes().to_vec()
+            }
+        };
+        // Empty outer LayerInfo (count == 0, as in 16/32-bit files) + empty GlobalLayerMaskInfo.
+        let mut prefix = len(0);
+        prefix.extend(0u32.to_be_bytes());
+        // 8B64 signature on a 4-byte-length key (`luni`): stays u32 in PSB too.
+        prefix.extend(b"8B64luni");
+        prefix.extend(6u32.to_be_bytes());
+        prefix.extend([0, 0, 0, 1, 0, b'A', 0, 0]); // 6B payload + 2B global pad
+        // Classic 13-key PSB u64 tag (`FMsk`) + CC 21-key PSB u64 tags (`cinf`, `pths`, `artd`).
+        for (key, payload) in [
+            (b"FMsk", &[0u8; 12][..]),
+            (b"cinf", &[1, 2, 3][..]),
+            (b"pths", &[4, 5, 6, 7, 8, 9][..]),
+            (b"artd", &[10, 11][..]),
+        ] {
+            prefix.extend(b"8BIM");
+            prefix.extend(key);
+            prefix.extend(len(payload.len() as u32));
+            prefix.extend_from_slice(payload);
+            let pad = payload.len().wrapping_neg() % 4;
+            prefix.resize(prefix.len() + pad, 0);
+        }
+
+        let check = |tail: &[u8], resources: &[u8], expected_alpha: bool| {
+            let mut lm = prefix.clone();
+            lm.extend_from_slice(tail);
+            let file = build_psd(
+                version,
+                5,
+                1,
+                1,
+                16,
+                3,
+                &[],
+                resources,
+                &lm,
+                0,
+                &[0, 10, 0, 20, 0, 30, 0, 40, 0, 50],
+            );
+            zencodec_testkit::check_inventory(PsdDecoderConfig::new(), &file).unwrap();
+            let info = probe(&file).unwrap();
+            assert_eq!(info.has_alpha(), expected_alpha, "v{version}");
+            assert_eq!(info.used_channels(), 3 + u16::from(expected_alpha));
+            let dec = decode(&file).unwrap();
+            let expected_fmt = if expected_alpha {
+                PixelFormat::RGBA16_SRGB
+            } else {
+                PixelFormat::RGB16_SRGB
+            };
+            assert_eq!(dec.pixels().format(), &expected_fmt);
+        };
+
+        // 1. Negative count inside Lr16 after 8B64(u32) + FMsk/cinf/pths/artd(u64 in PSB) => alpha.
+        let mut lr16_neg = b"8BIMLr16".to_vec();
+        lr16_neg.extend(len(2));
+        lr16_neg.extend((-1i16).to_be_bytes());
+        lr16_neg.extend([0, 0]);
+        check(&lr16_neg, &stored, true);
+
+        // 2. Positive count inside Lr16 without Mt16 => opaque (must reach Lr16 to override zero_ids).
+        let mut lr16_pos = b"8BIMLr16".to_vec();
+        lr16_pos.extend(len(2));
+        lr16_pos.extend(1i16.to_be_bytes());
+        lr16_pos.extend([0, 0]);
+        check(&lr16_pos, &zero_ids, false);
+
+        // 3. Positive count inside Lr16 followed by Mt16 => alpha.
+        let mut lr16_mt16 = lr16_pos;
+        lr16_mt16.extend(b"8BIMMt16");
+        lr16_mt16.extend(len(0));
+        check(&lr16_mt16, &stored, true);
     }
 }
