@@ -4,7 +4,7 @@
 
 ### QUEUED BREAKING CHANGES
 
-- Obtain `PsdHeader` from `probe` or `decode`. It now includes the resolved merged transparency state in addition to the file header fields.
+- `PsdMetadata` adds `pub merged_alpha: Option<bool>` for the resolved extra-plane transparency state, and `PsdInfo` adds `used_channels`, `has_alpha`, and `output_descriptor` (`PsdHeader` retains its wire-only fields).
 
 - Requires zencodec `>=0.2.0`: `PsdDecodeJob` implements `with_pulse`.
 

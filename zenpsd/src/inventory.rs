@@ -574,7 +574,7 @@ fn map_image_data(
 
     let header = &layout.info.header;
     let total_channels = header.channels as usize;
-    let used_channels = header.used_channels() as usize;
+    let used_channels = layout.info.used_channels() as usize;
     let height = header.height as usize;
     let row_bytes = header.depth.scanline_bytes(header.width).unwrap_or(0);
     let plane_bytes = row_bytes * height;

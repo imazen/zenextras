@@ -259,7 +259,7 @@ impl<'a> DecodeJob<'a> for PsdDecodeJob {
     fn output_info(&self, data: &[u8]) -> CodecResult<OutputInfo> {
         let layout = parser::parse_layout(data).map_err(CodecError::of)?;
         check_limits(&layout.info.header, &layout.info, self.limits.as_ref())?;
-        let descriptor = layout.info.header.output_descriptor(&layout.info.metadata);
+        let descriptor = layout.info.output_descriptor();
         Ok(OutputInfo::full_decode(
             layout.info.header.width,
             layout.info.header.height,
@@ -406,14 +406,11 @@ pub(crate) fn check_limits(
         .into());
     }
     if let Some(max_mem) = limits.max_memory_bytes {
-        let bpp = header
-            .output_descriptor(&info.metadata)
-            .layout()
-            .bytes_per_pixel() as u64;
+        let bpp = info.output_descriptor().layout().bytes_per_pixel() as u64;
         let row_bytes = header.depth.scanline_bytes(width).unwrap_or(0) as u64;
         let plane_mem = row_bytes
             .saturating_mul(height as u64)
-            .saturating_mul(header.used_channels() as u64);
+            .saturating_mul(info.used_channels() as u64);
         let out_mem = pixels.saturating_mul(bpp);
         let estimated = plane_mem.saturating_add(out_mem);
         if estimated > max_mem {
@@ -428,11 +425,11 @@ pub(crate) fn check_limits(
 }
 
 fn psd_info_to_image_info(psd: &PsdInfo) -> ImageInfo {
-    let has_alpha = psd.header.has_alpha(&psd.metadata);
+    let has_alpha = psd.has_alpha();
     let mut info =
         ImageInfo::new(psd.header.width, psd.header.height, psd_format()).with_alpha(has_alpha);
     info.source_color.bit_depth = Some(psd.header.depth.bits());
-    info.source_color.channel_count = Some(psd.header.used_channels() as u8);
+    info.source_color.channel_count = Some(psd.used_channels() as u8);
     if let Some(ref icc) = psd.metadata.icc_profile {
         info.source_color.icc_profile = Some(Arc::from(icc.as_slice()));
     }

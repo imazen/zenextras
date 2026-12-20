@@ -205,9 +205,8 @@ pub struct ResolutionInfo {
     pub v_unit: ResolutionUnit,
 }
 
-/// File header plus the resolved transparency of the merged image.
+/// Parsed 26-byte PSD/PSB File Header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
 pub struct PsdHeader {
     /// PSD (v1) or PSB (v2).
     pub version: Version,
@@ -221,7 +220,6 @@ pub struct PsdHeader {
     pub depth: BitDepth,
     /// Color mode of the document.
     pub color_mode: ColorMode,
-    merged_alpha: bool,
 }
 
 impl PsdHeader {
@@ -234,18 +232,28 @@ impl PsdHeader {
             .then(|| usize::from(self.channels - base))
     }
 
-    /// Input planes used for the composite, excluding saved masks and spot plates.
+    /// Maximum channels implied by the 26-byte file header alone (`base_channels`,
+    /// plus `1` if extra planes exist for Grayscale, Duotone, RGB, or CMYK).
+    ///
+    /// Prefer [`PsdInfo::used_channels`] when image resources and layer sections
+    /// have been parsed so saved masks and spot plates are excluded.
     pub fn used_channels(&self) -> u16 {
-        self.color_mode.base_channels().unwrap_or(self.channels) + u16::from(self.merged_alpha)
+        self.color_mode.base_channels().unwrap_or(self.channels)
+            + u16::from(self.extra_planes().is_some())
     }
 
     /// Whether the decoded output carries an alpha channel (either via an extra
-    /// channel in the header or via an indexed transparency index).
+    /// channel resolved against `metadata` or via an indexed transparency index).
     pub fn has_alpha(&self, metadata: &PsdMetadata) -> bool {
         match self.color_mode {
             ColorMode::Indexed => metadata.transparency_index.is_some_and(|i| i < 256),
             ColorMode::Grayscale | ColorMode::Duotone | ColorMode::Rgb | ColorMode::Cmyk => {
-                self.merged_alpha
+                let Some(extra) = self.extra_planes() else {
+                    return false;
+                };
+                metadata
+                    .merged_alpha
+                    .unwrap_or(extra == 1 && metadata.alpha_channel_names.is_empty())
             }
             _ => false,
         }
@@ -328,6 +336,9 @@ pub struct PsdMetadata {
     pub resolution: Option<ResolutionInfo>,
     /// Index of the transparent palette entry for `ColorMode::Indexed` (`0x0417` / 1047).
     pub transparency_index: Option<u16>,
+    /// Whether the first extra plane carries merged composite transparency, when resolved
+    /// from image resources and the layer/mask section (`None` on default/synthetic metadata).
+    pub merged_alpha: Option<bool>,
     /// `hasRealMergedData` flag from `VersionInfo` (`0x0421` / 1057).
     pub has_real_merged_data: Option<bool>,
     /// Alpha channel names from `0x03EE` (1006) or `0x0415` (1045).
@@ -337,12 +348,34 @@ pub struct PsdMetadata {
 /// Probed structure and metadata of a PSD/PSB file without decoding scanlines.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PsdInfo {
-    /// Parsed file header and resolved composite transparency.
+    /// Parsed 26-byte File Header.
     pub header: PsdHeader,
     /// Compression method of the merged Image Data section.
     pub compression: Compression,
     /// Metadata extracted from the Image Resources section.
     pub metadata: PsdMetadata,
+}
+
+impl PsdInfo {
+    /// Input planes consumed for the merged composite, excluding saved masks and spot plates.
+    pub fn used_channels(&self) -> u16 {
+        let base = self
+            .header
+            .color_mode
+            .base_channels()
+            .unwrap_or(self.header.channels);
+        base + u16::from(self.header.extra_planes().is_some() && self.has_alpha())
+    }
+
+    /// Whether the decoded merged image carries an alpha channel.
+    pub fn has_alpha(&self) -> bool {
+        self.header.has_alpha(&self.metadata)
+    }
+
+    /// Output [`PixelFormat`] produced when decoding this PSD/PSB.
+    pub fn output_descriptor(&self) -> PixelFormat {
+        self.header.output_descriptor(&self.metadata)
+    }
 }
 
 /// Internal section byte ranges discovered while parsing the container.
@@ -384,7 +417,7 @@ impl DecodedPsd {
         &self.info
     }
 
-    /// Borrow the header with resolved composite transparency.
+    /// Borrow the parsed 26-byte PSD header.
     pub fn header(&self) -> &PsdHeader {
         &self.info.header
     }
@@ -518,14 +551,13 @@ pub(crate) fn parse_file_header(data: &[u8]) -> Result<(PsdHeader, bool)> {
             width,
             depth,
             color_mode,
-            merged_alpha: false,
         },
         reserved_zero,
     ))
 }
 
 pub(crate) fn parse_layout(data: &[u8]) -> Result<ParsedLayout> {
-    let (mut header, reserved_zero) = parse_file_header(data)?;
+    let (header, reserved_zero) = parse_file_header(data)?;
 
     // 2. Color Mode Data Section
     let color_mode_len =
@@ -574,7 +606,7 @@ pub(crate) fn parse_layout(data: &[u8]) -> Result<ParsedLayout> {
         return Err(at!(PsdError::UnexpectedEof));
     }
     let resources_data_range = resources_start..resources_end;
-    let (metadata, extras) = parse_image_resources(&data[resources_data_range.clone()])?;
+    let (mut metadata, extras) = parse_image_resources(&data[resources_data_range.clone()])?;
 
     // 4. Layer and Mask Information Section
     let (layer_mask_len, layer_mask_len_bytes) = match header.version {
@@ -600,8 +632,8 @@ pub(crate) fn parse_layout(data: &[u8]) -> Result<ParsedLayout> {
     let layer_mask_data_range = layer_mask_start..layer_mask_end;
 
     if let Some(extra) = header.extra_planes() {
-        header.merged_alpha =
-            extras.merged_alpha(&data[layer_mask_data_range.clone()], header.version, extra);
+        metadata.merged_alpha =
+            Some(extras.merged_alpha(&data[layer_mask_data_range.clone()], header.version, extra));
     }
 
     // 5. Image Data Section (starts with u16 compression)
@@ -665,6 +697,8 @@ fn layer_transparency(mut data: &[u8], version: Version) -> Option<bool> {
                 break;
             }
             let key = &tag[4..];
+            // PSB length width is keyed by tag ID (the 13 documented CS6 PSB
+            // keys plus 8 CC keys matched by psd-tools), not 8BIM vs 8B64.
             let long = large
                 && matches!(
                     key,
@@ -814,7 +848,7 @@ fn parse_image_resources(res_bytes: &[u8]) -> Result<(PsdMetadata, ExtraChannels
             1007 if payload.len() >= 14 => extras.saved = true,
             1077 if payload.len() >= 17 => extras.saved = true,
             1043 | 1067 if !payload.is_empty() => extras.saved = true,
-            1045 if payload.len() > 4 => extras.saved = true,
+            1045 if payload.len() > 4 && payload != [0, 0, 0, 1, 0, 0] => extras.saved = true,
             1053 if payload.len() >= 4 && payload.len().is_multiple_of(4) => {
                 extras.ids = read_u32_be(payload, 0).map(|first| (first, payload.len() / 4));
             }
@@ -872,7 +906,7 @@ pub(crate) fn decode_merged_image(
 ) -> Result<(PixelBuf, usize)> {
     let header = &layout.info.header;
     let total_channels = header.channels as usize;
-    let used_channels = header.used_channels() as usize;
+    let used_channels = layout.info.used_channels() as usize;
     let height = header.height as usize;
     let width = header.width as usize;
 
