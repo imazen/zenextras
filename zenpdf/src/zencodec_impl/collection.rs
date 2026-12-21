@@ -86,7 +86,7 @@ impl CollectionFactory for PdfCollectionFactory {
             check_pulse(&pulse)?;
             input.extend_from_slice(chunk);
         }
-        let pdf = render::open_pdf_owned(input)?;
+        let pdf = render::open_pdf_owned(input).map_err(zencodec::CodecError::of)?;
         let mut limits = RenderLimits::default();
         if let Some(max) = requested.max_pixels {
             limits.max_pixels_per_page = limits.max_pixels_per_page.min(max);
@@ -103,7 +103,8 @@ impl CollectionFactory for PdfCollectionFactory {
                 page.render_dimensions(),
                 index as u32,
                 limits.max_pixels_per_page,
-            )?;
+            )
+            .map_err(zencodec::CodecError::of)?;
             if let Some(max) = requested.max_width.filter(|&max| width > max) {
                 return Err(At::wrap(LimitExceeded::Width { actual: width, max }).into());
             }
@@ -201,7 +202,9 @@ impl Collection for PdfPages {
             pages: PageSelection::Single(page),
             ..self.config.clone()
         };
-        let mut output = render::render_pages_inner(&self.pdf, &cfg).map_err(located)?;
+        let mut output = render::render_pages_inner(&self.pdf, &cfg)
+            .map_err(zencodec::CodecError::of)
+            .map_err(located)?;
         self.check()?;
         let geometry = ImageGeometry {
             canvas_width: width,

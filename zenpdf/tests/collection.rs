@@ -48,7 +48,7 @@ fn pages_are_independently_selectable() {
     let codecs = CodecSet::new().with_collection(PdfCollectionFactory::default());
     let mut images = codecs
         .open_collection(
-            ImageFormat::Custom(&PDF_FORMAT),
+            PDF_FORMAT.to_image_format(),
             &mut source,
             OpenRequest::new(Composition::Composited, 16),
             PolicySet::new(),
@@ -94,7 +94,7 @@ fn aggregate_limit_is_checked_before_rendering() {
     let data = document();
     let mut source = ReadAtShim(SliceReadAt::new(&data));
     let mut context = CollectionOpenContext::new(
-        ImageFormat::Custom(&PDF_FORMAT),
+        ImageFormat::Pdf,
         Composition::Composited,
         SharedPulse::default(),
     );

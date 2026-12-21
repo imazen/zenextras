@@ -421,7 +421,7 @@ pub(crate) fn build(doc: &rx::Document, env: &Env) -> Option<Model> {
 
 /// Check `doc` for resource cycles of length >= 3 (zenextras#41) and `href`
 /// lasso loops (zenextras#42) before running `usvg`'s converter.
-pub(crate) fn check_cycles_and_loops(doc: &rx::Document) -> Result<(), crate::error::SvgError> {
+pub(crate) fn check_cycles_and_loops(doc: &rx::Document) -> crate::error::Result<()> {
     struct AnyFonts;
     impl Fonts for AnyFonts {
         fn resolves(&self, _families: &[svgtypes::FontFamily]) -> bool {
@@ -438,26 +438,26 @@ pub(crate) fn check_cycles_and_loops(doc: &rx::Document) -> Result<(), crate::er
         resolve_data: &|_, _| None,
     };
     let Some(m) = build(doc, &env) else {
-        return Err(crate::error::SvgError::TooManyElements);
+        return Err(whereat::at!(crate::error::SvgError::TooManyElements));
     };
     if let Some(ring) = m.cycle {
-        return Err(crate::error::SvgError::Parse(format!(
+        return Err(whereat::at!(crate::error::SvgError::Parse(format!(
             "resource cycle: {}",
             ring.iter()
                 .map(|i| format!("#{i}"))
                 .collect::<Vec<_>>()
                 .join(" -> ")
-        )));
+        ))));
     }
     if let Some(chain) = m.href_loop {
-        return Err(crate::error::SvgError::Parse(format!(
+        return Err(whereat::at!(crate::error::SvgError::Parse(format!(
             "href loop: {}",
             chain
                 .iter()
                 .map(|i| format!("#{i}"))
                 .collect::<Vec<_>>()
                 .join(" -> ")
-        )));
+        ))));
     }
     Ok(())
 }

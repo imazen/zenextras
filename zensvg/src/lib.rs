@@ -8,6 +8,8 @@
 /// the tested 3-mode helpers for parity with the sibling codecs.
 mod alloc_util;
 
+whereat::define_at_crate_info!();
+
 pub mod error;
 pub mod format;
 mod graph_guard;
@@ -20,7 +22,7 @@ pub mod codec;
 pub mod optimize;
 
 // Re-export key types at crate root for convenience.
-pub use error::SvgError;
+pub use error::{Result, SvgError};
 pub use format::detect_svg;
 pub use render::{FitMode, RenderOptions, RenderOutput, render, render_tree, svg_dimensions};
 

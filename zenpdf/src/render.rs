@@ -6,6 +6,7 @@ use hayro::hayro_interpret::{InterpreterSettings, RenderContent};
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::AlphaColor;
 use hayro::vello_cpu::color::Srgb;
+use whereat::at;
 
 use zenpixels::{PixelBuf, PixelFormat};
 
@@ -141,10 +142,10 @@ pub fn page_dimensions(data: &[u8], page_index: u32) -> Result<(f32, f32)> {
     let pages = pdf.pages();
     let count = pages.len() as u32;
     if page_index >= count {
-        return Err(PdfError::PageOutOfRange {
+        return Err(at!(PdfError::PageOutOfRange {
             index: page_index,
             count,
-        });
+        }));
     }
     Ok(pages[page_index as usize].render_dimensions())
 }
@@ -184,10 +185,10 @@ pub(crate) fn render_pages_inner(pdf: &Pdf, config: &PdfConfig) -> Result<Vec<Re
 
     // Enforce page-count limit before doing any rendering work.
     if indices.len() > config.limits.max_pages {
-        return Err(PdfError::TooManyPages {
+        return Err(at!(PdfError::TooManyPages {
             requested: indices.len(),
             limit: config.limits.max_pages,
-        });
+        }));
     }
 
     let interp = InterpreterSettings {
@@ -276,8 +277,8 @@ pub(crate) fn open_pdf_owned(data: Vec<u8>) -> Result<Pdf> {
     // PdfError::Encrypted docs). hayro's `Invalid` doesn't structurally
     // distinguish a truncated document from an otherwise-corrupt one.
     Pdf::new(data).map_err(|e| match e {
-        hayro::hayro_syntax::LoadPdfError::Decryption(reason) => PdfError::Encrypted(reason),
-        hayro::hayro_syntax::LoadPdfError::Invalid => PdfError::Malformed,
+        hayro::hayro_syntax::LoadPdfError::Decryption(reason) => at!(PdfError::Encrypted(reason)),
+        hayro::hayro_syntax::LoadPdfError::Invalid => at!(PdfError::Malformed),
     })
 }
 
@@ -293,28 +294,28 @@ fn resolve_page_indices(
         // follows (zenextras#2).
         PageSelection::All => {
             if count as usize > max_pages {
-                return Err(PdfError::TooManyPages {
+                return Err(at!(PdfError::TooManyPages {
                     requested: count as usize,
                     limit: max_pages,
-                });
+                }));
             }
             Ok((0..count).collect())
         }
         PageSelection::Single(i) => {
             if *i >= count {
-                return Err(PdfError::PageOutOfRange { index: *i, count });
+                return Err(at!(PdfError::PageOutOfRange { index: *i, count }));
             }
             Ok(vec![*i])
         }
         PageSelection::Range { start, end } => {
             if *start >= count {
-                return Err(PdfError::PageOutOfRange {
+                return Err(at!(PdfError::PageOutOfRange {
                     index: *start,
                     count,
-                });
+                }));
             }
             if *end >= count {
-                return Err(PdfError::PageOutOfRange { index: *end, count });
+                return Err(at!(PdfError::PageOutOfRange { index: *end, count }));
             }
             if start > end {
                 return Ok(Vec::new());
@@ -324,7 +325,7 @@ fn resolve_page_indices(
         PageSelection::Pages(indices) => {
             for &i in indices {
                 if i >= count {
-                    return Err(PdfError::PageOutOfRange { index: i, count });
+                    return Err(at!(PdfError::PageOutOfRange { index: i, count }));
                 }
             }
             Ok(indices.clone())
@@ -355,7 +356,7 @@ fn page_settings(
     // request fault (contrast `InvalidRenderBounds` below, which is about
     // the caller-supplied `RenderBounds` instead).
     if !page_w.is_finite() || !page_h.is_finite() || page_w <= 0.0 || page_h <= 0.0 {
-        return Err(PdfError::ZeroDimensions { page: page_idx });
+        return Err(at!(PdfError::ZeroDimensions { page: page_idx }));
     }
     compute_render_settings(bounds, page_w, page_h, page_idx, bg, max_pixels)
 }
@@ -433,7 +434,7 @@ fn compute_render_settings(
     // before this function runs, so a degenerate result here comes from the
     // caller-supplied `bounds` — a request fault, not an image fault.
     if !x_scale.is_finite() || !y_scale.is_finite() || x_scale <= 0.0 || y_scale <= 0.0 {
-        return Err(PdfError::InvalidRenderBounds { page: page_idx });
+        return Err(at!(PdfError::InvalidRenderBounds { page: page_idx }));
     }
 
     // Compute final pixel dimensions to validate them.
@@ -441,29 +442,29 @@ fn compute_render_settings(
     let raw_h = height.map_or_else(|| page_h * y_scale, |h| h as f32);
 
     if !raw_w.is_finite() || !raw_h.is_finite() || raw_w < 1.0 || raw_h < 1.0 {
-        return Err(PdfError::InvalidRenderBounds { page: page_idx });
+        return Err(at!(PdfError::InvalidRenderBounds { page: page_idx }));
     }
 
     let final_w = raw_w.floor() as u32;
     let final_h = raw_h.floor() as u32;
 
     if final_w == 0 || final_h == 0 {
-        return Err(PdfError::InvalidRenderBounds { page: page_idx });
+        return Err(at!(PdfError::InvalidRenderBounds { page: page_idx }));
     }
 
     if final_w > u16::MAX as u32 || final_h > u16::MAX as u32 {
-        return Err(PdfError::DimensionOverflow {
+        return Err(at!(PdfError::DimensionOverflow {
             width: final_w,
             height: final_h,
-        });
+        }));
     }
 
     let total_pixels = u64::from(final_w) * u64::from(final_h);
     if total_pixels > max_pixels {
-        return Err(PdfError::PixelLimitExceeded {
+        return Err(at!(PdfError::PixelLimitExceeded {
             pixels: total_pixels,
             limit: max_pixels,
-        });
+        }));
     }
 
     Ok(PageSettings {
@@ -477,7 +478,7 @@ fn compute_render_settings(
 
 fn pixmap_to_buffer(pixmap: hayro::vello_cpu::Pixmap, w: u32, h: u32) -> Result<PixelBuf> {
     let bytes = pixmap.take_rgba8(hayro::vello_cpu::peniko::ImageAlphaType::Alpha);
-    Ok(PixelBuf::from_bytes(bytes, w, h, PixelFormat::RGBA8_SRGB)?)
+    PixelBuf::from_bytes(bytes, w, h, PixelFormat::RGBA8_SRGB).map_err(|e| at!(PdfError::Buffer(e)))
 }
 
 #[cfg(test)]
@@ -491,8 +492,14 @@ mod page_selection_tests {
     fn all_pages_is_bounded_before_materializing_indices() {
         let r = resolve_page_indices(&PageSelection::All, 1_000_000, 8);
         match r {
-            Err(PdfError::TooManyPages { requested, limit }) => {
-                assert_eq!((requested, limit), (1_000_000, 8));
+            Err(err) => {
+                assert!(err.frame_count() >= 1);
+                match err.error() {
+                    PdfError::TooManyPages { requested, limit } => {
+                        assert_eq!((*requested, *limit), (1_000_000, 8));
+                    }
+                    other => panic!("expected TooManyPages before allocation, got {other:?}"),
+                }
             }
             other => panic!("expected TooManyPages before allocation, got {other:?}"),
         }

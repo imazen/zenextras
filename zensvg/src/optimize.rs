@@ -48,7 +48,8 @@ use quick_xml::events::{BytesText, Event};
 use quick_xml::reader::Reader;
 use quick_xml::writer::Writer;
 
-use crate::error::SvgError;
+use crate::error::{Result, SvgError};
+use whereat::at;
 
 /// Options for SVG optimization.
 #[derive(Debug, Clone)]
@@ -125,12 +126,15 @@ const METADATA_ELEMENTS: &[&str] = &["metadata", "desc", "title"];
 /// the raw input exceeds [`OptimizeOptions::max_input_bytes`], or
 /// `Err(SvgError::DecompressionBomb { .. })` if an SVGZ input decompresses
 /// past that same ceiling.
-pub fn optimize(svg_data: &[u8], options: &OptimizeOptions) -> Result<Vec<u8>, SvgError> {
+pub fn optimize(svg_data: &[u8], options: &OptimizeOptions) -> Result<Vec<u8>> {
     // Check input size limit before any processing
     if let Some(max) = options.max_input_bytes {
         let actual = svg_data.len() as u64;
         if actual > max {
-            return Err(zencodec::LimitExceeded::InputSize { actual, max }.into());
+            return Err(at!(SvgError::from(zencodec::LimitExceeded::InputSize {
+                actual,
+                max,
+            })));
         }
     }
 
@@ -145,7 +149,7 @@ pub fn optimize(svg_data: &[u8], options: &OptimizeOptions) -> Result<Vec<u8>, S
 
     // Bound DTD entity amplification / loops before XML parsing (zenextras#40).
     if let Err(err) = crate::inventory::xml::check_entity_expansion(input, None) {
-        return Err(match err {
+        return Err(at!(match err {
             crate::inventory::xml::PrecheckFailure::EntityLoopOrDepth => {
                 SvgError::Parse("entity reference loop or nesting depth limit exceeded".into())
             }
@@ -156,7 +160,7 @@ pub fn optimize(svg_data: &[u8], options: &OptimizeOptions) -> Result<Vec<u8>, S
             } => SvgError::Parse(format!(
                 "entity expansion ({estimated} bytes) exceeds limit ({input_budget} bytes)"
             )),
-        });
+        }));
     }
 
     let optimized = optimize_xml(input, options)?;
@@ -174,7 +178,7 @@ fn is_gzip(data: &[u8]) -> bool {
 }
 
 /// Decompress gzip data with an optional size limit on the decompressed output.
-fn decompress_gzip(data: &[u8], max_bytes: Option<u64>) -> Result<Vec<u8>, SvgError> {
+fn decompress_gzip(data: &[u8], max_bytes: Option<u64>) -> Result<Vec<u8>> {
     use flate2::read::GzDecoder;
     use std::io::Read;
 
@@ -187,13 +191,13 @@ fn decompress_gzip(data: &[u8], max_bytes: Option<u64>) -> Result<Vec<u8>, SvgEr
             decoder
                 .take(max + 1)
                 .read_to_end(&mut output)
-                .map_err(|e| SvgError::Parse(format!("SVGZ decompression failed: {e}")))?;
+                .map_err(|e| at!(SvgError::Parse(format!("SVGZ decompression failed: {e}"))))?;
             let actual = output.len() as u64;
             if actual > max {
                 // Decompression-bomb guard: the decompressed size blew past the
                 // declared input-size ceiling. No `zencodec::LimitExceeded`
                 // variant carries this (see `SvgError::DecompressionBomb`'s docs).
-                return Err(SvgError::DecompressionBomb { actual, max });
+                return Err(at!(SvgError::DecompressionBomb { actual, max }));
             }
             Ok(output)
         }
@@ -201,24 +205,26 @@ fn decompress_gzip(data: &[u8], max_bytes: Option<u64>) -> Result<Vec<u8>, SvgEr
             let mut output = Vec::new();
             decoder
                 .read_to_end(&mut output)
-                .map_err(|e| SvgError::Parse(format!("SVGZ decompression failed: {e}")))?;
+                .map_err(|e| at!(SvgError::Parse(format!("SVGZ decompression failed: {e}"))))?;
             Ok(output)
         }
     }
 }
 
 /// Compress data with gzip.
-fn compress_gzip(data: &[u8], level: u32) -> Result<Vec<u8>, SvgError> {
+fn compress_gzip(data: &[u8], level: u32) -> Result<Vec<u8>> {
     use flate2::Compression;
     use flate2::write::GzEncoder;
 
     let mut encoder = GzEncoder::new(Vec::new(), Compression::new(level));
-    encoder.write_all(data)?;
-    encoder.finish().map_err(SvgError::from)
+    encoder
+        .write_all(data)
+        .map_err(|e| at!(SvgError::from(e)))?;
+    encoder.finish().map_err(|e| at!(SvgError::from(e)))
 }
 
 /// Perform XML-level optimization on SVG data.
-fn optimize_xml(input: &[u8], options: &OptimizeOptions) -> Result<Vec<u8>, SvgError> {
+fn optimize_xml(input: &[u8], options: &OptimizeOptions) -> Result<Vec<u8>> {
     let mut reader = Reader::from_reader(input);
     reader.config_mut().trim_text_start = options.minify_whitespace;
     reader.config_mut().trim_text_end = options.minify_whitespace;
@@ -241,7 +247,7 @@ fn optimize_xml(input: &[u8], options: &OptimizeOptions) -> Result<Vec<u8>, SvgE
                 if text.starts_with("xml ") || text.starts_with("xml?") || text == "xml" {
                     writer
                         .write_event(Event::PI(pi.clone()))
-                        .map_err(|e| SvgError::XmlWrite(format!("{e}")))?;
+                        .map_err(|e| at!(SvgError::XmlWrite(format!("{e}"))))?;
                 }
             }
 
@@ -255,7 +261,7 @@ fn optimize_xml(input: &[u8], options: &OptimizeOptions) -> Result<Vec<u8>, SvgE
                 } else {
                     writer
                         .write_event(Event::Start(e.clone()))
-                        .map_err(|e| SvgError::XmlWrite(format!("{e}")))?;
+                        .map_err(|e| at!(SvgError::XmlWrite(format!("{e}"))))?;
                 }
             }
 
@@ -279,26 +285,26 @@ fn optimize_xml(input: &[u8], options: &OptimizeOptions) -> Result<Vec<u8>, SvgE
                     if !text.is_empty() {
                         writer
                             .write_event(Event::Text(BytesText::new(" ")))
-                            .map_err(|e| SvgError::XmlWrite(format!("{e}")))?;
+                            .map_err(|e| at!(SvgError::XmlWrite(format!("{e}"))))?;
                     }
                 } else {
                     writer
                         .write_event(Event::Text(t.clone()))
-                        .map_err(|e| SvgError::XmlWrite(format!("{e}")))?;
+                        .map_err(|e| at!(SvgError::XmlWrite(format!("{e}"))))?;
                 }
             }
 
             Ok(event) => {
                 writer
                     .write_event(event)
-                    .map_err(|e| SvgError::XmlWrite(format!("{e}")))?;
+                    .map_err(|e| at!(SvgError::XmlWrite(format!("{e}"))))?;
             }
 
             Err(e) => {
-                return Err(SvgError::Parse(format!(
+                return Err(at!(SvgError::Parse(format!(
                     "XML parse error at position {}: {e}",
                     reader.buffer_position()
-                )));
+                ))));
             }
         }
         buf.clear();
@@ -433,10 +439,11 @@ mod tests {
             max_input_bytes: Some(10), // too small
             ..Default::default()
         };
-        let result = optimize(input, &opts);
+        let err = optimize(input, &opts).unwrap_err();
+        assert!(err.frame_count() >= 1);
         assert!(matches!(
-            result,
-            Err(SvgError::Limit(zencodec::LimitExceeded::InputSize { .. }))
+            err.error(),
+            SvgError::Limit(zencodec::LimitExceeded::InputSize { .. })
         ));
     }
 
@@ -463,8 +470,9 @@ mod tests {
             max_input_bytes: Some(1_000), // decompressed is ~10KB, limit is 1KB
             ..Default::default()
         };
-        let result = optimize(&compressed, &opts);
-        assert!(matches!(result, Err(SvgError::DecompressionBomb { .. })));
+        let err = optimize(&compressed, &opts).unwrap_err();
+        assert!(err.frame_count() >= 1);
+        assert!(matches!(err.error(), SvgError::DecompressionBomb { .. }));
     }
 
     #[test]

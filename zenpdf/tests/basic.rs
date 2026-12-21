@@ -31,8 +31,9 @@ fn dimensions() {
 #[test]
 fn out_of_range() {
     let err = page_dimensions(&test_pdf(), 5).unwrap_err();
+    assert!(err.frame_count() >= 1);
     assert!(matches!(
-        err,
+        err.error(),
         PdfError::PageOutOfRange { index: 5, count: 1 }
     ));
 }
@@ -140,7 +141,8 @@ fn render_page_twice() {
 #[test]
 fn invalid_pdf() {
     let err = page_count(b"not a pdf").unwrap_err();
-    assert!(matches!(err, PdfError::Malformed));
+    assert!(err.frame_count() >= 1);
+    assert!(matches!(err.error(), PdfError::Malformed));
 }
 
 #[test]

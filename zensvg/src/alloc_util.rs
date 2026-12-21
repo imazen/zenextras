@@ -42,7 +42,9 @@
 //! [`Pixmap::new`]: resvg::tiny_skia::Pixmap::new
 //! [`SvgError::AllocationFailed`]: crate::error::SvgError::AllocationFailed
 
-use crate::error::SvgError;
+use whereat::at;
+
+use crate::error::{Result, SvgError};
 
 /// Per-site allocation fallibility preference.
 ///
@@ -98,13 +100,13 @@ pub(crate) fn alloc_zeroed(
     pref: AllocPref,
     site_default_fallible: bool,
     n: usize,
-) -> Result<Vec<u8>, SvgError> {
+) -> Result<Vec<u8>> {
     bytemuck::allocation::try_zeroed_vec(n).map_err(|()| {
         if !resolve_fallible(pref, site_default_fallible) {
             let layout = core::alloc::Layout::array::<u8>(n).expect("capacity overflow");
             std::alloc::handle_alloc_error(layout);
         }
-        SvgError::OutOfMemory { bytes: n }
+        at!(SvgError::OutOfMemory { bytes: n })
     })
 }
 
@@ -125,13 +127,14 @@ pub(crate) fn vec_with_capacity<T>(
     pref: AllocPref,
     site_default_fallible: bool,
     cap: usize,
-) -> Result<Vec<T>, SvgError> {
+) -> Result<Vec<T>> {
     if resolve_fallible(pref, site_default_fallible) {
         let mut v = Vec::new();
-        v.try_reserve_exact(cap)
-            .map_err(|_| SvgError::OutOfMemory {
+        v.try_reserve_exact(cap).map_err(|_| {
+            at!(SvgError::OutOfMemory {
                 bytes: cap.saturating_mul(core::mem::size_of::<T>()),
-            })?;
+            })
+        })?;
         Ok(v)
     } else {
         Ok(Vec::with_capacity(cap))
@@ -222,13 +225,19 @@ mod tests {
         // return Err (mapped to OutOfMemory) rather than abort.
         let r = alloc_zeroed(AllocPref::Fallible, true, usize::MAX);
         assert!(r.is_err());
-        assert!(matches!(r.unwrap_err(), SvgError::OutOfMemory { .. }));
+        assert!(matches!(
+            r.unwrap_err().error(),
+            SvgError::OutOfMemory { .. }
+        ));
     }
 
     #[test]
     fn vec_with_capacity_fallible_oom_returns_err() {
-        let r: Result<Vec<u8>, _> = vec_with_capacity(AllocPref::Fallible, true, usize::MAX);
+        let r: Result<Vec<u8>> = vec_with_capacity(AllocPref::Fallible, true, usize::MAX);
         assert!(r.is_err());
-        assert!(matches!(r.unwrap_err(), SvgError::OutOfMemory { .. }));
+        assert!(matches!(
+            r.unwrap_err().error(),
+            SvgError::OutOfMemory { .. }
+        ));
     }
 }

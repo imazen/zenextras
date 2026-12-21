@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use whereat::At;
+use whereat::{At, at};
 use zencodec::decode::{DecodeCapabilities, DecodeOutput, OutputInfo, SinkError};
 use zencodec::{CodecError, ImageFormat, ImageInfo, ResourceLimits, SharedPulse};
 use zenpixels::{PixelBuf, PixelFormat};
@@ -195,16 +195,15 @@ pub struct SvgDecodeJob {
 
 impl SvgDecodeJob {
     /// Poll the job's pulse, returning `Err(SvgError::Stopped)` with its reason.
-    fn check_stop(&self) -> Result<(), SvgError> {
-        self.pulse.check()?;
-        Ok(())
+    fn check_stop(&self) -> crate::error::Result<()> {
+        self.pulse.check().map_err(|r| at!(SvgError::from(r)))
     }
 
     /// Check input size against resource limits.
-    fn check_input_size(&self, len: usize) -> Result<(), SvgError> {
+    fn check_input_size(&self, len: usize) -> crate::error::Result<()> {
         self.limits
             .check_input_size(len as u64)
-            .map_err(SvgError::from)
+            .map_err(|e| at!(SvgError::from(e)))
     }
 
     /// Build an `ImageInfo` from dimensions.
@@ -245,7 +244,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for SvgDecodeJob {
     }
 
     fn probe(&self, data: &[u8]) -> Result<ImageInfo, At<CodecError>> {
-        self.check_input_size(data.len())?;
+        self.check_input_size(data.len()).map_err(CodecError::of)?;
         if !crate::format::detect_svg(data) {
             return Err(SvgError::NotSvg.into());
         }
@@ -254,18 +253,20 @@ impl<'a> zencodec::decode::DecodeJob<'a> for SvgDecodeJob {
             data,
             &self.config.render_options,
             self.limits.max_memory_bytes,
-        )?;
+        )
+        .map_err(CodecError::of)?;
         Ok(self.build_image_info(w, h))
     }
 
     fn probe_full(&self, data: &[u8]) -> Result<ImageInfo, At<CodecError>> {
-        self.check_input_size(data.len())?;
+        self.check_input_size(data.len()).map_err(CodecError::of)?;
         // Full parse: validate the entire SVG tree, not just header detection.
         let tree = crate::render::parse_svg_with_memory_limit(
             data,
             &self.config.render_options,
             self.limits.max_memory_bytes,
-        )?;
+        )
+        .map_err(CodecError::of)?;
         let size = tree.size();
         let scale = self.config.render_options.scale;
         let w = (size.width() * scale).ceil() as u32;
@@ -288,7 +289,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for SvgDecodeJob {
     #[cfg(feature = "inventory")]
     fn inventory(&self, data: &[u8]) -> Result<zencodec::inventory::Inventory, At<CodecError>> {
         use whereat::ErrorAtExt;
-        self.check_input_size(data.len())?;
+        self.check_input_size(data.len()).map_err(CodecError::of)?;
         let stop: &dyn Stop = &self.pulse;
         // The decoder's own checks before drawing, its render options and
         // the fonts it would load decide what is drawn.
@@ -313,12 +314,13 @@ impl<'a> zencodec::decode::DecodeJob<'a> for SvgDecodeJob {
     }
 
     fn output_info(&self, data: &[u8]) -> Result<OutputInfo, At<CodecError>> {
-        self.check_input_size(data.len())?;
+        self.check_input_size(data.len()).map_err(CodecError::of)?;
         let (w, h) = crate::render::svg_dimensions_with_memory_limit(
             data,
             &self.config.render_options,
             self.limits.max_memory_bytes,
-        )?;
+        )
+        .map_err(CodecError::of)?;
         Ok(OutputInfo::full_decode(w, h, PixelFormat::RGBA8_SRGB).with_alpha(true))
     }
 
@@ -335,8 +337,8 @@ impl<'a> zencodec::decode::DecodeJob<'a> for SvgDecodeJob {
         data: Cow<'a, [u8]>,
         _preferred: &[PixelFormat],
     ) -> Result<SvgDecoder<'a>, At<CodecError>> {
-        self.check_input_size(data.len())?;
-        self.check_stop()?;
+        self.check_input_size(data.len()).map_err(CodecError::of)?;
+        self.check_stop().map_err(CodecError::of)?;
 
         // Lower the zencodec 3-mode allocation preference onto the crate-internal
         // decoder. zensvg's raster is allocated inside tiny-skia (a transitive
@@ -433,13 +435,15 @@ impl zencodec::decode::Decode for SvgDecoder<'_> {
             &self.data,
             &self.config.render_options,
             self.max_memory_bytes,
-        )?;
+        )
+        .map_err(CodecError::of)?;
         self.pulse.check().map_err(SvgError::from)?;
         let result = crate::render::render_tree_with_memory_limit(
             &tree,
             &self.config.render_options,
             self.max_memory_bytes,
-        )?;
+        )
+        .map_err(CodecError::of)?;
 
         let pixels = PixelBuf::from_bytes(
             result.data,
@@ -528,5 +532,15 @@ mod tests {
         assert!(est.peak_memory_bytes_max().unwrap() >= est.peak_memory_bytes_est().unwrap());
         assert!(est.wall_ms().is_some());
         assert_eq!(est.threading(), Some(ThreadingInformation::SERIAL));
+    }
+
+    #[test]
+    fn whereat_trace_preserved_across_codec_boundary() {
+        let err = SvgDecoderConfig::new()
+            .job()
+            .probe(b"<svg><broken")
+            .unwrap_err();
+        assert!(err.frame_count() >= 1);
+        assert_eq!(err.error().codec(), Some("zensvg"));
     }
 }

@@ -47,8 +47,9 @@
 extern crate alloc;
 
 use alloc::vec::Vec;
+use whereat::at;
 
-use crate::error::PdfError;
+use crate::error::{PdfError, Result};
 
 /// Map an out-of-memory failure to a [`PdfError`] (the structured
 /// `zencodec::LimitExceeded::Memory`), so the fallible path returns a graceful
@@ -117,13 +118,13 @@ pub(crate) fn alloc_zeroed(
     pref: AllocPref,
     site_default_fallible: bool,
     n: usize,
-) -> Result<Vec<u8>, PdfError> {
+) -> Result<Vec<u8>> {
     bytemuck::allocation::try_zeroed_vec(n).map_err(|()| {
         if !resolve_fallible(pref, site_default_fallible) {
             let layout = core::alloc::Layout::array::<u8>(n).expect("capacity overflow");
             alloc::alloc::handle_alloc_error(layout);
         }
-        oom(n as u64)
+        at!(oom(n as u64))
     })
 }
 
@@ -145,11 +146,11 @@ pub(crate) fn vec_with_capacity<T>(
     pref: AllocPref,
     site_default_fallible: bool,
     cap: usize,
-) -> Result<Vec<T>, PdfError> {
+) -> Result<Vec<T>> {
     if resolve_fallible(pref, site_default_fallible) {
         let mut v = Vec::new();
         v.try_reserve_exact(cap)
-            .map_err(|_| oom(cap.saturating_mul(core::mem::size_of::<T>()) as u64))?;
+            .map_err(|_| at!(oom(cap.saturating_mul(core::mem::size_of::<T>()) as u64)))?;
         Ok(v)
     } else {
         Ok(Vec::with_capacity(cap))
@@ -240,13 +241,13 @@ mod tests {
         // return Err (mapped to LimitExceeded) rather than abort.
         let r = alloc_zeroed(AllocPref::Fallible, true, usize::MAX);
         assert!(r.is_err());
-        assert!(matches!(r.unwrap_err(), PdfError::LimitExceeded(_)));
+        assert!(matches!(r.unwrap_err().error(), PdfError::LimitExceeded(_)));
     }
 
     #[test]
     fn vec_with_capacity_fallible_oom_returns_err() {
-        let r: Result<Vec<u8>, _> = vec_with_capacity(AllocPref::Fallible, true, usize::MAX);
+        let r: Result<Vec<u8>> = vec_with_capacity(AllocPref::Fallible, true, usize::MAX);
         assert!(r.is_err());
-        assert!(matches!(r.unwrap_err(), PdfError::LimitExceeded(_)));
+        assert!(matches!(r.unwrap_err().error(), PdfError::LimitExceeded(_)));
     }
 }
