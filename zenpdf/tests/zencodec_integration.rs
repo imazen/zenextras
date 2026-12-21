@@ -253,6 +253,27 @@ fn format_detection() {
     assert!(!detect(b""));
 }
 
+#[test]
+fn pdf_format_aligns_with_builtin_image_format() {
+    use zencodec::ImageFormat;
+
+    assert_eq!(zenpdf::PDF_FORMAT.image_format, Some(ImageFormat::Pdf));
+    assert_eq!(zenpdf::PDF_FORMAT.to_image_format(), ImageFormat::Pdf);
+    assert_eq!(PdfDecoderConfig::formats(), &[ImageFormat::Pdf]);
+
+    let dec = PdfDecoderConfig::new();
+    let info = dec.clone().job().probe(&test_pdf()).unwrap();
+    assert_eq!(info.format, ImageFormat::Pdf);
+
+    let out = dec
+        .job()
+        .decoder(Cow::Borrowed(&test_pdf()), &[])
+        .unwrap()
+        .decode()
+        .unwrap();
+    assert_eq!(out.info().format, ImageFormat::Pdf);
+}
+
 // --- AllocPreference (3-mode) tests ---
 
 fn render_bytes_under(pref: zencodec::resources::AllocPreference) -> Vec<u8> {
@@ -344,8 +365,9 @@ fn page_out_of_range_is_request_fault() {
     let data = test_pdf();
     // Test PDF has 1 page — page 5 is out of range.
     let err = zenpdf::page_dimensions(&data, 5).unwrap_err();
+    assert!(err.frame_count() >= 1);
     assert_eq!(
-        err.category(),
+        err.error().category(),
         ErrorCategory::Request(RequestError::Invalid(InvalidKind::Parameters))
     );
 }

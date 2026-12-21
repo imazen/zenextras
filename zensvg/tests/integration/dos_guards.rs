@@ -132,13 +132,13 @@ fn issue40_exact_reproducer_rejected_across_all_entrypoints() {
     {
         let err = zensvg::optimize(&svg, &zensvg::OptimizeOptions::default()).unwrap_err();
         assert!(
-            matches!(err, SvgError::Parse(_)),
+            matches!(err.error(), SvgError::Parse(_)),
             "optimize expected Parse error, got {err:?}"
         );
         let err_gz =
             zensvg::optimize(&gzip(&svg), &zensvg::OptimizeOptions::default()).unwrap_err();
         assert!(
-            matches!(err_gz, SvgError::Parse(_)),
+            matches!(err_gz.error(), SvgError::Parse(_)),
             "optimize svgz expected Parse error, got {err_gz:?}"
         );
     }

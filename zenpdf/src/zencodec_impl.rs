@@ -19,7 +19,7 @@ pub use collection::PdfCollectionFactory;
 
 use alloc::borrow::Cow;
 
-use whereat::At;
+use whereat::{At, at};
 use zencodec::advanced::ImageFormatDefinition;
 use zencodec::decode::Unsupported;
 use zencodec::decode::{DecodeCapabilities, DecodeOutput, OutputInfo};
@@ -56,7 +56,7 @@ fn detect_pdf(data: &[u8]) -> bool {
 /// PDF format definition for zencodec registry.
 pub static PDF_FORMAT: ImageFormatDefinition = ImageFormatDefinition::new(
     "pdf",
-    None,
+    Some(ImageFormat::Pdf),
     "PDF",
     "pdf",
     &["pdf"],
@@ -70,10 +70,10 @@ pub static PDF_FORMAT: ImageFormatDefinition = ImageFormatDefinition::new(
     detect_pdf,
 );
 
-static PDF_FORMATS: [ImageFormat; 1] = [ImageFormat::Custom(&PDF_FORMAT)];
+static PDF_FORMATS: [ImageFormat; 1] = [ImageFormat::Pdf];
 
 fn pdf_image_format() -> ImageFormat {
-    PDF_FORMATS[0]
+    PDF_FORMAT.to_image_format()
 }
 
 #[cfg(all(test, feature = "inventory"))]
@@ -229,24 +229,27 @@ pub struct PdfDecodeJob {
 }
 
 impl PdfDecodeJob {
-    fn check_limits_on_probe(&self, info: &ImageInfo) -> Result<(), PdfError> {
-        self.limits.check_image_info(info)?;
-        Ok(())
+    fn check_limits_on_probe(&self, info: &ImageInfo) -> crate::error::Result<()> {
+        self.limits
+            .check_image_info(info)
+            .map_err(|e| at!(PdfError::from(e)))
     }
 
-    fn check_limits_on_output(&self, info: &OutputInfo) -> Result<(), PdfError> {
-        self.limits.check_output_info(info)?;
-        Ok(())
+    fn check_limits_on_output(&self, info: &OutputInfo) -> crate::error::Result<()> {
+        self.limits
+            .check_output_info(info)
+            .map_err(|e| at!(PdfError::from(e)))
     }
 
-    fn check_input_size(&self, data: &[u8]) -> Result<(), PdfError> {
-        self.limits.check_input_size(data.len() as u64)?;
-        Ok(())
+    fn check_input_size(&self, data: &[u8]) -> crate::error::Result<()> {
+        self.limits
+            .check_input_size(data.len() as u64)
+            .map_err(|e| at!(PdfError::from(e)))
     }
 
     /// The page this job decodes and its output size, after the checks
     /// `output_info` and `decoder` run.
-    fn selected_page(&self, data: &[u8]) -> Result<SelectedPage, PdfError> {
+    fn selected_page(&self, data: &[u8]) -> crate::error::Result<SelectedPage> {
         let count = render::page_count(data)?;
         let page = self.start_frame.min(count.saturating_sub(1));
         let (page_w, page_h) = if count > 0 {
@@ -271,7 +274,7 @@ impl PdfDecodeJob {
     /// Every check that rejects this job before it draws its page: those of
     /// `decoder`, then those `Decode::decode` runs on the page.
     #[cfg(feature = "inventory")]
-    fn draw_gate(&self, data: &[u8]) -> Result<(), PdfError> {
+    fn draw_gate(&self, data: &[u8]) -> crate::error::Result<()> {
         let s = self.selected_page(data)?;
         render::check_page(
             &self.config.bounds,
@@ -316,10 +319,10 @@ impl<'a> zencodec::decode::DecodeJob<'a> for PdfDecodeJob {
     }
 
     fn probe(&self, data: &[u8]) -> Result<ImageInfo, At<CodecError>> {
-        self.check_input_size(data)?;
-        let count = render::page_count(data)?;
+        self.check_input_size(data).map_err(CodecError::of)?;
+        let count = render::page_count(data).map_err(CodecError::of)?;
         let (w, h) = if count > 0 {
-            render::page_dimensions(data, 0)?
+            render::page_dimensions(data, 0).map_err(CodecError::of)?
         } else {
             (0.0, 0.0)
         };
@@ -329,7 +332,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for PdfDecodeJob {
                 image_count: Some(count),
                 random_access: true,
             });
-        self.check_limits_on_probe(&info)?;
+        self.check_limits_on_probe(&info).map_err(CodecError::of)?;
         Ok(info)
     }
 
@@ -340,12 +343,12 @@ impl<'a> zencodec::decode::DecodeJob<'a> for PdfDecodeJob {
     /// annotations read.
     #[cfg(feature = "inventory")]
     fn inventory(&self, data: &[u8]) -> Result<zencodec::inventory::Inventory, At<CodecError>> {
-        self.check_input_size(data)?;
+        self.check_input_size(data).map_err(CodecError::of)?;
         use whereat::ErrorAtExt;
         let stop: &dyn zencodec::enough::Stop = &self.pulse;
         check_pulse(stop)?;
         // A job the decoder rejects before drawing draws no page.
-        let rejected = self.draw_gate(data).err().map(|e| e.to_string());
+        let rejected = self.draw_gate(data).err().map(|e| e.error().to_string());
         match crate::inventory::pdf_inventory(
             data,
             pdf_image_format(),
@@ -369,8 +372,8 @@ impl<'a> zencodec::decode::DecodeJob<'a> for PdfDecodeJob {
     }
 
     fn output_info(&self, data: &[u8]) -> Result<OutputInfo, At<CodecError>> {
-        self.check_input_size(data)?;
-        Ok(self.selected_page(data)?.info)
+        self.check_input_size(data).map_err(CodecError::of)?;
+        Ok(self.selected_page(data).map_err(CodecError::of)?.info)
     }
 
     fn decoder(
@@ -378,9 +381,9 @@ impl<'a> zencodec::decode::DecodeJob<'a> for PdfDecodeJob {
         data: Cow<'a, [u8]>,
         _preferred: &[PixelFormat],
     ) -> Result<PdfDecoder, At<CodecError>> {
-        self.check_input_size(&data)?;
+        self.check_input_size(&data).map_err(CodecError::of)?;
         check_pulse(&self.pulse)?;
-        let SelectedPage { page, count, .. } = self.selected_page(&data)?;
+        let SelectedPage { page, count, .. } = self.selected_page(&data).map_err(CodecError::of)?;
         // Lower the zencodec 3-mode allocation preference onto the crate-internal
         // decoder. zenpdf's raster is produced inside hayro (a transitive
         // allocation this crate does not own), so the preference has no
@@ -479,9 +482,9 @@ impl zencodec::decode::Decode for PdfDecoder {
             limits: crate::render::RenderLimits::default(),
         };
         // Parse the already-owned bytes without copying them, then draw.
-        let pdf = render::open_pdf_owned(self.data)?;
+        let pdf = render::open_pdf_owned(self.data).map_err(CodecError::of)?;
         check_pulse(&self.pulse)?;
-        let mut pages = render::render_pages_inner(&pdf, &config)?;
+        let mut pages = render::render_pages_inner(&pdf, &config).map_err(CodecError::of)?;
         let rendered = pages.remove(0);
         let w = rendered.buffer.width();
         let h = rendered.buffer.height();
@@ -512,13 +515,13 @@ fn compute_output_dims(
     bounds: &RenderBounds,
     page_w: f32,
     page_h: f32,
-) -> Result<(u32, u32), PdfError> {
+) -> crate::error::Result<(u32, u32)> {
     // Guard against zero-area pages that would cause division by zero or NaN
     // when computing scale factors in FitWidth/FitHeight/FitBox/Exact modes.
     // This is the PDF's own page geometry (before any caller bounds are
     // applied) — an image-bytes fault, not a request fault.
     if !page_w.is_finite() || !page_h.is_finite() || page_w <= 0.0 || page_h <= 0.0 {
-        return Err(PdfError::ZeroDimensions { page: 0 });
+        return Err(at!(PdfError::ZeroDimensions { page: 0 }));
     }
 
     let (raw_w, raw_h) = match *bounds {
@@ -547,7 +550,7 @@ fn compute_output_dims(
     // known-good here — a degenerate result at this point comes from the
     // caller-supplied `bounds`, so it's a request fault, not an image fault.
     if !raw_w.is_finite() || !raw_h.is_finite() || raw_w < 1.0 || raw_h < 1.0 {
-        return Err(PdfError::InvalidRenderBounds { page: 0 });
+        return Err(at!(PdfError::InvalidRenderBounds { page: 0 }));
     }
 
     Ok((raw_w.floor() as u32, raw_h.floor() as u32))

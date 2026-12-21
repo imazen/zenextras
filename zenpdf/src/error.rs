@@ -84,7 +84,8 @@ pub enum PdfError {
     LimitExceeded(#[from] zencodec::LimitExceeded),
 }
 
-pub type Result<T> = core::result::Result<T, PdfError>;
+/// Result type alias for PDF rendering operations.
+pub type Result<T> = core::result::Result<T, At<PdfError>>;
 
 // Codec-agnostic error taxonomy (zencodec PR #116, two-level origin-first
 // ErrorCategory: Image/Request/Resource/Policy/Stopped/Io/Internal). Maps
@@ -164,13 +165,14 @@ impl zencodec::errors::CategorizedError for PdfError {
 }
 
 /// Bridge a bare [`PdfError`] into the shared
-/// [`CodecError`](zencodec::CodecError) envelope (Pattern B), so the zencodec
-/// trait impls (`zencodec_impl.rs`) can return `At<zencodec::CodecError>` from
-/// a `PdfError`-native call via `?`/`.into()` without every internal
-/// `Result<_, PdfError>` in this crate needing to change shape.
-/// `.start_at()` begins the location trace at the conversion point (the
-/// zencodec trait-method boundary, since `render.rs`'s own direct API keeps
-/// returning bare `PdfError` with no location tracking of its own).
+/// [`CodecError`](zencodec::CodecError) envelope (Pattern B).
+///
+/// `.start_at()` begins the location trace; [`CodecError::of`](zencodec::CodecError::of)
+/// then reads the [`category`](zencodec::errors::CategorizedError::category)
+/// and [`codec_name`](zencodec::errors::CategorizedError::codec_name) from the
+/// value, keeping the trace on the outside. Already-located `At<PdfError>`
+/// values convert via `.map_err(CodecError::of)` instead, preserving their
+/// full origin trace.
 #[cfg(feature = "zencodec")]
 impl From<PdfError> for At<zencodec::CodecError> {
     #[track_caller]
@@ -294,5 +296,12 @@ mod tests {
             located.codec_error().and_then(zencodec::CodecError::codec),
             Some("zenpdf")
         );
+        assert!(located.frame_count() >= 1);
+
+        // Already-located `At<PdfError>` preserves its trace through `CodecError::of`.
+        let origin: At<PdfError> = whereat::at!(PdfError::Malformed);
+        let bridged = zencodec::CodecError::of(origin);
+        assert_eq!(bridged.error_category(), Some(C::Image(Img::Malformed)));
+        assert!(bridged.frame_count() >= 1);
     }
 }

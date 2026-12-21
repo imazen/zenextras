@@ -13,6 +13,8 @@ mod alloc_util;
 
 extern crate alloc;
 
+whereat::define_at_crate_info!();
+
 mod error;
 #[cfg(feature = "inventory")]
 mod inventory;

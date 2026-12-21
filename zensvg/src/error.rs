@@ -2,6 +2,9 @@ use core::fmt;
 
 use whereat::At;
 
+/// Result type alias for SVG operations.
+pub type Result<T> = core::result::Result<T, At<SvgError>>;
+
 /// Errors that can occur during SVG operations.
 ///
 /// Each variant maps to exactly one coarse [`zencodec::ErrorCategory`] (see the
@@ -335,9 +338,9 @@ impl zencodec::errors::CategorizedError for SvgError {
 /// `.start_at()` begins the location trace at this conversion point;
 /// [`CodecError::of`] then reads the
 /// [`category`](zencodec::errors::CategorizedError::category) *and* the
-/// [`codec_name`](zencodec::errors::CategorizedError::codec_name) from the value. With
-/// this, `?`/`.into()` on a bare `SvgError` auto-wraps into the envelope the
-/// zencodec trait impls (`crate::codec`) return.
+/// [`codec_name`](zencodec::errors::CategorizedError::codec_name) from the value.
+/// Already-located `At<SvgError>` values convert via `.map_err(CodecError::of)`
+/// instead, preserving their full origin trace.
 ///
 /// [`CodecError::of`]: zencodec::CodecError::of
 impl From<SvgError> for At<zencodec::CodecError> {
@@ -513,5 +516,15 @@ mod tests {
             C::Image(ImageError::Unsupported(UnsupportedImageKind::Type))
         );
         assert_eq!(recovered.error().codec(), Some("zensvg"));
+        assert!(recovered.frame_count() >= 1);
+
+        // Already-located `At<SvgError>` preserves its trace through `CodecError::of`.
+        let origin: At<SvgError> = whereat::at!(SvgError::NotSvg);
+        let bridged = zencodec::CodecError::of(origin);
+        assert_eq!(
+            bridged.category(),
+            C::Image(ImageError::Unsupported(UnsupportedImageKind::Type))
+        );
+        assert!(bridged.frame_count() >= 1);
     }
 }

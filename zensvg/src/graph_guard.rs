@@ -221,7 +221,7 @@ fn resolve_slot_targets<'a>(
 /// Validate that `doc` contains no `href`/`xlink:href` cycle (including
 /// lasso/stem chains) and no paint/resource/container/inheritance cycle of
 /// length `>= 1`, in O(V + E) time and heap space without recursion.
-pub(crate) fn validate_acyclic(doc: &rx::Document<'_>) -> Result<(), SvgError> {
+pub(crate) fn validate_acyclic(doc: &rx::Document<'_>) -> crate::error::Result<()> {
     let num_nodes = doc
         .descendants()
         .map(|n| n.id().get_usize() + 1)
@@ -569,10 +569,10 @@ pub(crate) fn validate_acyclic(doc: &rx::Document<'_>) -> Result<(), SvgError> {
                         cur = href_next[u];
                     }
                     1 => {
-                        return Err(SvgError::Parse(format!(
+                        return Err(whereat::at!(SvgError::Parse(format!(
                             "cyclic SVG href reference involving {}",
                             node_label(doc, u)
-                        )));
+                        ))));
                     }
                     _ => break,
                 }
@@ -606,10 +606,10 @@ pub(crate) fn validate_acyclic(doc: &rx::Document<'_>) -> Result<(), SvgError> {
                             stack.push((v, 0));
                         }
                         1 => {
-                            return Err(SvgError::Parse(format!(
+                            return Err(whereat::at!(SvgError::Parse(format!(
                                 "cyclic SVG resource reference involving {}",
                                 node_label(doc, v)
-                            )));
+                            ))));
                         }
                         _ => {
                             let cand = max_depth[v].saturating_add(usize::from(is_ref));
@@ -622,10 +622,10 @@ pub(crate) fn validate_acyclic(doc: &rx::Document<'_>) -> Result<(), SvgError> {
                     color[u] = 2;
                     let u_depth = max_depth[u];
                     if u_depth > MAX_RESOURCE_DEPTH {
-                        return Err(SvgError::Parse(format!(
+                        return Err(whereat::at!(SvgError::Parse(format!(
                             "SVG resource reference depth exceeds limit ({MAX_RESOURCE_DEPTH}) at {}",
                             node_label(doc, u)
-                        )));
+                        ))));
                     }
                     stack.pop();
                     if let Some(&(parent, parent_ei)) = stack.last() {

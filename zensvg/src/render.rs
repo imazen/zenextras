@@ -2,8 +2,9 @@
 use std::sync::Arc;
 
 use resvg::tiny_skia::{Pixmap, Transform};
+use whereat::at;
 
-use crate::error::SvgError;
+use crate::error::{Result, SvgError};
 
 /// How to fit the SVG into the target dimensions.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -83,7 +84,7 @@ pub struct RenderOutput {
 const MAX_SVGZ_DECOMPRESSED_BYTES: u64 = crate::inventory::MAX_INNER as u64;
 
 /// Parse an SVG from bytes into a usvg tree.
-pub fn parse_svg(data: &[u8], options: &RenderOptions) -> Result<usvg::Tree, SvgError> {
+pub fn parse_svg(data: &[u8], options: &RenderOptions) -> Result<usvg::Tree> {
     parse_svg_with_memory_limit(data, options, None)
 }
 
@@ -91,7 +92,7 @@ pub(crate) fn parse_svg_with_memory_limit(
     data: &[u8],
     options: &RenderOptions,
     max_memory_bytes: Option<u64>,
-) -> Result<usvg::Tree, SvgError> {
+) -> Result<usvg::Tree> {
     let mut usvg_options = usvg::Options {
         dpi: options.dpi,
         ..usvg::Options::default()
@@ -122,19 +123,19 @@ fn parse_tree_safe(
     usvg_options: &usvg::Options,
     resolvers: &usvg::Resolvers<'_>,
     max_memory_bytes: Option<u64>,
-) -> Result<usvg::Tree, SvgError> {
+) -> Result<usvg::Tree> {
     let xml_bytes: std::borrow::Cow<'_, [u8]> = if data.starts_with(&[0x1f, 0x8b]) {
         use std::io::Read as _;
         let mut decoder = flate2::read::GzDecoder::new(data).take(MAX_SVGZ_DECOMPRESSED_BYTES + 1);
         let mut decoded = Vec::with_capacity(data.len().min(64 << 10));
         decoder
             .read_to_end(&mut decoded)
-            .map_err(|_| SvgError::from(usvg::Error::MalformedGZip))?;
+            .map_err(|_| at!(SvgError::from(usvg::Error::MalformedGZip)))?;
         if decoded.len() as u64 > MAX_SVGZ_DECOMPRESSED_BYTES {
-            return Err(SvgError::DecompressionBomb {
+            return Err(at!(SvgError::DecompressionBomb {
                 actual: decoded.len() as u64,
                 max: MAX_SVGZ_DECOMPRESSED_BYTES,
-            });
+            }));
         }
         std::borrow::Cow::Owned(decoded)
     } else {
@@ -151,18 +152,18 @@ fn parse_xml_bytes(
     usvg_options: &usvg::Options,
     resolvers: &usvg::Resolvers<'_>,
     max_memory_bytes: Option<u64>,
-) -> Result<usvg::Tree, SvgError> {
+) -> Result<usvg::Tree> {
     use crate::inventory::xml::PrecheckFailure;
 
-    let text = std::str::from_utf8(xml_bytes).map_err(|_| SvgError::NotSvg)?;
+    let text = std::str::from_utf8(xml_bytes).map_err(|_| at!(SvgError::NotSvg))?;
     let tree = crate::inventory::xml::lex(xml_bytes);
     let bound =
         match crate::inventory::xml::check_preparse_bounds(xml_bytes, &tree, max_memory_bytes) {
             Ok(b) => b,
             Err(PrecheckFailure::EntityLoopOrDepth) => {
-                return Err(SvgError::Parse(
+                return Err(at!(SvgError::Parse(
                     "entity reference loop or nesting depth limit exceeded".into(),
-                ));
+                )));
             }
             Err(PrecheckFailure::EntityExpansionTooLarge {
                 estimated,
@@ -172,19 +173,18 @@ fn parse_xml_bytes(
                 if estimated <= input_budget
                     && let Some(max_mem) = max_memory_bytes
                 {
-                    return Err(zencodec::LimitExceeded::Memory {
+                    return Err(at!(SvgError::from(zencodec::LimitExceeded::Memory {
                         actual: estimated,
                         max: max_mem,
-                    }
-                    .into());
+                    })));
                 }
-                return Err(SvgError::Parse(format!(
+                return Err(at!(SvgError::Parse(format!(
                     "entity expansion ({estimated} bytes) exceeds limit ({input_budget} bytes)"
-                )));
+                ))));
             }
         };
     if bound > crate::inventory::MAX_PARSE_NESTING {
-        return Err(SvgError::TooManyElements);
+        return Err(at!(SvgError::TooManyElements));
     }
 
     let deep = bound > crate::inventory::SHALLOW;
@@ -195,12 +195,13 @@ fn parse_xml_bytes(
                 ..Default::default()
             };
             let doc = usvg::roxmltree::Document::parse_with_options(text, xml_opt)
-                .map_err(usvg::Error::ParsingFailed)?;
+                .map_err(|e| at!(SvgError::from(usvg::Error::ParsingFailed(e))))?;
             crate::graph_guard::validate_acyclic(&doc)?;
-            usvg::Tree::from_xmltree(&doc, usvg_options, resolvers).map_err(SvgError::from)
+            usvg::Tree::from_xmltree(&doc, usvg_options, resolvers)
+                .map_err(|e| at!(SvgError::from(e)))
         })
     })
-    .unwrap_or(Err(SvgError::TooManyElements))
+    .unwrap_or_else(|| Err(at!(SvgError::TooManyElements)))
 }
 
 /// Whether `data` starts with PNG, JPEG, GIF, or WebP magic bytes.
@@ -299,7 +300,7 @@ pub(crate) fn inventory_fonts(options: &RenderOptions) -> Arc<usvg::fontdb::Data
 /// #16). `AssertUnwindSafe` is sound here because every closure passed in
 /// either produces a fresh value or writes only into a pixmap that is
 /// discarded on error.
-fn guard_panic<T>(f: impl FnOnce() -> Result<T, SvgError>) -> Result<T, SvgError> {
+fn guard_panic<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(r) => r,
         Err(payload) => {
@@ -308,13 +309,13 @@ fn guard_panic<T>(f: impl FnOnce() -> Result<T, SvgError>) -> Result<T, SvgError
                 .cloned()
                 .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
                 .unwrap_or_else(|| "non-string panic payload".to_string());
-            Err(SvgError::RendererPanicked(msg))
+            Err(at!(SvgError::RendererPanicked(msg)))
         }
     }
 }
 
 /// Query the intrinsic dimensions of an SVG without rendering.
-pub fn svg_dimensions(data: &[u8], options: &RenderOptions) -> Result<(u32, u32), SvgError> {
+pub fn svg_dimensions(data: &[u8], options: &RenderOptions) -> Result<(u32, u32)> {
     svg_dimensions_with_memory_limit(data, options, None)
 }
 
@@ -322,7 +323,7 @@ pub(crate) fn svg_dimensions_with_memory_limit(
     data: &[u8],
     options: &RenderOptions,
     max_memory_bytes: Option<u64>,
-) -> Result<(u32, u32), SvgError> {
+) -> Result<(u32, u32)> {
     let tree = parse_svg_with_memory_limit(data, options, max_memory_bytes)?;
     let size = tree.size();
     let w = (size.width() * options.scale).ceil() as u32;
@@ -332,19 +333,19 @@ pub(crate) fn svg_dimensions_with_memory_limit(
         // (`usvg::Error::InvalidSize` rejects <= 0 sizes at parse time), so
         // reaching zero here is caused by the caller's `scale` — a request
         // parameter, not the image's content.
-        return Err(SvgError::ZeroOutputDimensions);
+        return Err(at!(SvgError::ZeroOutputDimensions));
     }
     Ok((w, h))
 }
 
 /// Render SVG data to RGBA8 pixels with straight alpha.
-pub fn render(data: &[u8], options: &RenderOptions) -> Result<RenderOutput, SvgError> {
+pub fn render(data: &[u8], options: &RenderOptions) -> Result<RenderOutput> {
     let tree = parse_svg(data, options)?;
     render_tree(&tree, options)
 }
 
 /// Render a pre-parsed usvg tree to RGBA8 pixels with straight alpha.
-pub fn render_tree(tree: &usvg::Tree, options: &RenderOptions) -> Result<RenderOutput, SvgError> {
+pub fn render_tree(tree: &usvg::Tree, options: &RenderOptions) -> Result<RenderOutput> {
     render_tree_with_memory_limit(tree, options, None)
 }
 
@@ -352,13 +353,15 @@ pub(crate) fn render_tree_with_memory_limit(
     tree: &usvg::Tree,
     options: &RenderOptions,
     max_memory_bytes: Option<u64>,
-) -> Result<RenderOutput, SvgError> {
+) -> Result<RenderOutput> {
     let (out_w, out_h, transform) = output_plan(tree, options, max_memory_bytes)?;
 
     // Create pixmap
-    let mut pixmap = Pixmap::new(out_w, out_h).ok_or(SvgError::AllocationFailed {
-        width: out_w,
-        height: out_h,
+    let mut pixmap = Pixmap::new(out_w, out_h).ok_or_else(|| {
+        at!(SvgError::AllocationFailed {
+            width: out_w,
+            height: out_h,
+        })
     })?;
 
     // Fill background if specified
@@ -391,7 +394,7 @@ fn output_plan(
     tree: &usvg::Tree,
     options: &RenderOptions,
     max_memory_bytes: Option<u64>,
-) -> Result<(u32, u32, Transform), SvgError> {
+) -> Result<(u32, u32, Transform)> {
     let svg_size = tree.size();
     let svg_w = svg_size.width();
     let svg_h = svg_size.height();
@@ -401,9 +404,9 @@ fn output_plan(
         // applied — no `RenderOptions` combination can fix a non-positive
         // intrinsic size, so this is the image's own content, not the
         // caller's request.
-        return Err(SvgError::Parse(
+        return Err(at!(SvgError::Parse(
             "SVG has zero or negative intrinsic dimensions".into(),
-        ));
+        )));
     }
 
     // Calculate output dimensions
@@ -425,7 +428,7 @@ pub(crate) fn check_render(
     data: &[u8],
     options: &RenderOptions,
     max_memory_bytes: Option<u64>,
-) -> Result<(), SvgError> {
+) -> Result<()> {
     let usvg_options = usvg::Options {
         dpi: options.dpi,
         ..usvg::Options::default()
@@ -448,7 +451,7 @@ pub(crate) fn check_nested(
     data: &[u8],
     options: &RenderOptions,
     max_memory_bytes: Option<u64>,
-) -> Result<(), SvgError> {
+) -> Result<()> {
     let usvg_options = usvg::Options {
         dpi: options.dpi,
         ..usvg::Options::default()
@@ -478,7 +481,7 @@ fn compute_output(
     svg_w: f32,
     svg_h: f32,
     options: &RenderOptions,
-) -> Result<(u32, u32, Transform), SvgError> {
+) -> Result<(u32, u32, Transform)> {
     let scale = options.scale;
 
     // If no target dimensions or explicit Original fit, use intrinsic size
@@ -490,7 +493,7 @@ fn compute_output(
             // `svg_w`/`svg_h` are already known positive here (validated by
             // the caller before `compute_output` runs); zero only happens via
             // a caller-supplied non-positive `scale` — a request parameter.
-            return Err(SvgError::ZeroOutputDimensions);
+            return Err(at!(SvgError::ZeroOutputDimensions));
         }
         return Ok((w, h, Transform::from_scale(scale, scale)));
     }
@@ -512,7 +515,7 @@ fn compute_output(
             let w = (svg_w * sx).ceil() as u32;
             let h = (svg_h * sy).ceil() as u32;
             if w == 0 || h == 0 {
-                return Err(SvgError::ZeroOutputDimensions);
+                return Err(at!(SvgError::ZeroOutputDimensions));
             }
             Ok((w, h, Transform::from_scale(sx, sy)))
         }
@@ -522,7 +525,7 @@ fn compute_output(
             let w = (svg_w * s).ceil() as u32;
             let h = (svg_h * s).ceil() as u32;
             if w == 0 || h == 0 {
-                return Err(SvgError::ZeroOutputDimensions);
+                return Err(at!(SvgError::ZeroOutputDimensions));
             }
             Ok((w, h, Transform::from_scale(s, s)))
         }
@@ -532,7 +535,7 @@ fn compute_output(
             let w = (svg_w * s).ceil() as u32;
             let h = (svg_h * s).ceil() as u32;
             if w == 0 || h == 0 {
-                return Err(SvgError::ZeroOutputDimensions);
+                return Err(at!(SvgError::ZeroOutputDimensions));
             }
             Ok((w, h, Transform::from_scale(s, s)))
         }
@@ -545,27 +548,39 @@ fn check_limits(
     h: u32,
     options: &RenderOptions,
     max_memory_bytes: Option<u64>,
-) -> Result<(), SvgError> {
+) -> Result<()> {
     if let Some(max) = options.max_width
         && w > max
     {
-        return Err(zencodec::LimitExceeded::Width { actual: w, max }.into());
+        return Err(at!(SvgError::from(zencodec::LimitExceeded::Width {
+            actual: w,
+            max,
+        })));
     }
     if let Some(max) = options.max_height
         && h > max
     {
-        return Err(zencodec::LimitExceeded::Height { actual: h, max }.into());
+        return Err(at!(SvgError::from(zencodec::LimitExceeded::Height {
+            actual: h,
+            max,
+        })));
     }
     if let Some(max) = options.max_pixels {
         let actual = w as u64 * h as u64;
         if actual > max {
-            return Err(zencodec::LimitExceeded::Pixels { actual, max }.into());
+            return Err(at!(SvgError::from(zencodec::LimitExceeded::Pixels {
+                actual,
+                max,
+            })));
         }
     }
     if let Some(max) = max_memory_bytes {
         let actual = (w as u64).saturating_mul(h as u64).saturating_mul(4);
         if actual > max {
-            return Err(zencodec::LimitExceeded::Memory { actual, max }.into());
+            return Err(at!(SvgError::from(zencodec::LimitExceeded::Memory {
+                actual,
+                max,
+            })));
         }
     }
     Ok(())
@@ -656,10 +671,13 @@ mod tests {
             max_pixels: Some(100),
             ..Default::default()
         };
-        let result = render(SIMPLE_SVG, &opts);
+        let Err(err) = render(SIMPLE_SVG, &opts) else {
+            panic!("expected pixel limit error");
+        };
+        assert!(err.frame_count() >= 1);
         assert!(matches!(
-            result,
-            Err(SvgError::Limit(zencodec::LimitExceeded::Pixels { .. }))
+            err.error(),
+            SvgError::Limit(zencodec::LimitExceeded::Pixels { .. })
         ));
     }
 
@@ -721,8 +739,9 @@ mod tests {
         enc.write_all(b"</svg>").unwrap();
         let svgz = enc.finish().unwrap();
         let err = parse_svg(&svgz, &RenderOptions::default()).unwrap_err();
+        assert!(err.frame_count() >= 1);
         assert!(
-            matches!(err, SvgError::DecompressionBomb { .. }),
+            matches!(err.error(), SvgError::DecompressionBomb { .. }),
             "expected DecompressionBomb, got {err:?}"
         );
     }
@@ -736,8 +755,9 @@ mod tests {
             "</g>".repeat(depth)
         );
         let err = parse_svg(svg.as_bytes(), &RenderOptions::default()).unwrap_err();
+        assert!(err.frame_count() >= 1);
         assert!(
-            matches!(err, SvgError::TooManyElements),
+            matches!(err.error(), SvgError::TooManyElements),
             "expected TooManyElements, got {err:?}"
         );
     }
@@ -755,8 +775,9 @@ mod tests {
             r#"<!DOCTYPE svg [{dtd}]><svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><desc>&e7;</desc><rect width="4" height="4" fill="red"/></svg>"#
         );
         let err = parse_svg(svg.as_bytes(), &RenderOptions::default()).unwrap_err();
+        assert!(err.frame_count() >= 1);
         assert!(
-            matches!(err, SvgError::Parse(_)),
+            matches!(err.error(), SvgError::Parse(_)),
             "expected Parse error, got {err:?}"
         );
     }
@@ -765,8 +786,9 @@ mod tests {
     fn issue41_pattern_cycle_of_three_is_rejected() {
         let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><pattern id="p1" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="url(#p2)"/></pattern><pattern id="p2" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="url(#p3)"/></pattern><pattern id="p3" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="url(#p1)"/></pattern><rect width="20" height="20" fill="url(#p1)"/></svg>"##;
         let err = parse_svg(svg, &RenderOptions::default()).unwrap_err();
+        assert!(err.frame_count() >= 1);
         assert!(
-            matches!(err, SvgError::Parse(_)),
+            matches!(err.error(), SvgError::Parse(_)),
             "expected Parse error, got {err:?}"
         );
     }
@@ -775,8 +797,9 @@ mod tests {
     fn issue42_href_lasso_loop_is_rejected() {
         let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><pattern id="q1" width="4" height="4" patternUnits="userSpaceOnUse" href="#q2"/><pattern id="q2" width="4" height="4" patternUnits="userSpaceOnUse" href="#q3"/><pattern id="q3" width="4" height="4" patternUnits="userSpaceOnUse" href="#q2"><rect width="4" height="4" fill="#00f"/></pattern><rect width="20" height="20" fill="url(#q1)"/></svg>"##;
         let err = parse_svg(svg, &RenderOptions::default()).unwrap_err();
+        assert!(err.frame_count() >= 1);
         assert!(
-            matches!(err, SvgError::Parse(_)),
+            matches!(err.error(), SvgError::Parse(_)),
             "expected Parse error, got {err:?}"
         );
     }
