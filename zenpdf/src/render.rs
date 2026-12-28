@@ -438,8 +438,8 @@ fn compute_render_settings(
     }
 
     // Compute final pixel dimensions to validate them.
-    let raw_w = width.map_or_else(|| page_w * x_scale, |w| w as f32);
-    let raw_h = height.map_or_else(|| page_h * y_scale, |h| h as f32);
+    let raw_w = width.map_or(page_w * x_scale, |w| w as f32);
+    let raw_h = height.map_or(page_h * y_scale, |h| h as f32);
 
     if !raw_w.is_finite() || !raw_h.is_finite() || raw_w < 1.0 || raw_h < 1.0 {
         return Err(at!(PdfError::InvalidRenderBounds { page: page_idx }));
