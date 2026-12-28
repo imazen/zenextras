@@ -1214,12 +1214,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rusty_vp9"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46033a42db101a0d141e42e0ce93aa526dbd3ac1648acc787f07b52365a16d8d"
-
-[[package]]
 name = "safe_unaligned_simd"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2057,32 +2051,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zencodec-media"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "adca1745ad8fdc7c1622ebd76a70e9d37bd0d50cbfc5cb2aecab93e84dd21403"
-dependencies = [
- "enough",
- "spin",
- "zencodec",
- "zencodec-io",
- "zenpixels",
-]
-
-[[package]]
-name = "zencodec-media-testkit"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40d67d4ef1f29fbaeb22771a1dce53cbb814bb411fb55017fe89298f44516a8b"
-dependencies = [
- "enough",
- "zencodec",
- "zencodec-io",
- "zencodec-media",
- "zenpixels",
-]
-
-[[package]]
 name = "zencodec-testkit"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2119,16 +2087,6 @@ checksum = "7bea930ffe448288370027407f7e996a9c478c7101b6b802f7c72bc5761b2902"
 dependencies = [
  "archmage",
  "whereat",
-]
-
-[[package]]
-name = "zenivf"
-version = "0.1.0"
-dependencies = [
- "zencodec",
- "zencodec-io",
- "zencodec-media",
- "zencodec-media-testkit",
 ]
 
 [[package]]
@@ -2219,43 +2177,6 @@ dependencies = [
  "zencodec",
  "zencodec-testkit",
  "zenpixels",
-]
-
-[[package]]
-name = "zenvp8"
-version = "0.1.0"
-dependencies = [
- "enough",
- "zencodec",
- "zencodec-media",
- "zencodec-media-testkit",
- "zenivf",
- "zenpixels",
- "zenwebm",
-]
-
-[[package]]
-name = "zenvp9"
-version = "0.1.0"
-dependencies = [
- "enough",
- "rusty_vp9",
- "zencodec",
- "zencodec-media",
- "zencodec-media-testkit",
- "zenivf",
- "zenpixels",
- "zenwebm",
-]
-
-[[package]]
-name = "zenwebm"
-version = "0.1.0"
-dependencies = [
- "zencodec",
- "zencodec-io",
- "zencodec-media",
- "zencodec-media-testkit",
 ]
 
 [[package]]

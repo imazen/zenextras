@@ -6,10 +6,6 @@ members = [
     "zenpdf",
     "zenexr",
     "zenpsd",
-    "zenivf",
-    "zenwebm",
-    "zenvp8",
-    "zenvp9",
 ]
 
 [patch.crates-io]

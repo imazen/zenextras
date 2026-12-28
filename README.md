@@ -1,7 +1,7 @@
 # <img src="https://raw.githubusercontent.com/imazen/zenextras/main/assets/icon.svg" width="32" height="32" align="absmiddle" alt=""> zenextras
 
 Format crates for the zen image ecosystem: PDF, SVG, JPEG 2000, OpenEXR and
-Photoshop files, plus experimental video containers and codecs. Each crate wraps a
+Photoshop files. Each crate wraps a
 Rust decoder (or our own code) behind the `zencodec` and `zenpixels` interfaces, so
 these formats work in the same pipelines as zenjpeg, zenpng and zenwebp.
 
@@ -16,9 +16,8 @@ these formats work in the same pipelines as zenjpeg, zenpng and zenwebp.
 Each crate has a README with usage and features.
 [Zentiff](https://github.com/imazen/zentiff) provides TIFF decoding and encoding in its own repository.
 
-Experimental and not published: [zenivf](zenivf/) and [zenwebm](zenwebm/)
-(sans-I/O container demuxers and muxers), [zenvp8](zenvp8/) (VP8 codec) and
-[zenvp9](zenvp9/) (VP9 parsing and sessions).
+Video codecs and containers (`zenivf`, `zenwebm`, `zenvp8`, `zenvp9`) moved with
+full history to [imazen/zenvideo](https://github.com/imazen/zenvideo).
 
 ## Building
 

@@ -10,6 +10,8 @@ member entries here reference those files.
 
 ### [Unreleased]
 
+- Moved `zenivf`, `zenwebm`, `zenvp8`, and `zenvp9` with full git history to [`imazen/zenvideo`](https://github.com/imazen/zenvideo). `zenextras` now focuses on image format crates (`zensvg`, `zenjp2`, `zenpdf`, `zenexr`, `zenpsd`).
+
 - Update the workspace and its standalone fuzz crates to the shared zencodec
   operating-point contract. The TIFF encoder supports checked effort,
   decode-complexity, and native settings through concrete and erased jobs.
